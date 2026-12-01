@@ -363,24 +363,6 @@ Transform:
   - {fileID: 1283787770}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &62503038 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 3119836334682098635, guid: f6d0b8d659217714889df9939594339f, type: 3}
-  m_PrefabInstance: {fileID: 9106395464152885911}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &62503043
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 62503038}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf242939bcb8f264db9049656af36917, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  minDragDistance: 50
 --- !u!1 &182896236
 GameObject:
   m_ObjectHideFlags: 0
@@ -413,12 +395,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
   GlobalObjectIdHash: 14718801
   InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
+  m_InScenePlaced: 1
   ActiveSceneSynchronization: 0
-  SceneMigrationSynchronization: 1
+  SceneMigrationSynchronization: 0
   SpawnWithObservers: 1
   DontDestroyWithOwner: 0
   AutoObjectParentSync: 1
@@ -484,24 +468,6 @@ MonoBehaviour:
     linearFogStart: 0
     linearFogEnd: 300
     ambientIntensity: 1
---- !u!1 &277915217 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 5979120796068110159, guid: f6d0b8d659217714889df9939594339f, type: 3}
-  m_PrefabInstance: {fileID: 9106395464152885911}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &277915222
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 277915217}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf242939bcb8f264db9049656af36917, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  minDragDistance: 50
 --- !u!1 &300552286
 GameObject:
   m_ObjectHideFlags: 0
@@ -593,24 +559,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 300552286}
   m_Mesh: {fileID: 4300000, guid: 769d335a9d1fc3948bfb71adea34202c, type: 3}
---- !u!1 &320526438 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 2250623342747117314, guid: f6d0b8d659217714889df9939594339f, type: 3}
-  m_PrefabInstance: {fileID: 9106395464152885911}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &320526443
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 320526438}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf242939bcb8f264db9049656af36917, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  minDragDistance: 50
 --- !u!1 &391386701
 GameObject:
   m_ObjectHideFlags: 0
@@ -1340,24 +1288,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 755633686}
   m_Mesh: {fileID: 4300014, guid: 8af3079b5c79b6b4c825cc71e71ef97d, type: 3}
---- !u!1 &763583224 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 1608134972887492440, guid: f6d0b8d659217714889df9939594339f, type: 3}
-  m_PrefabInstance: {fileID: 9106395464152885911}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &763583229
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 763583224}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf242939bcb8f264db9049656af36917, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  minDragDistance: 50
 --- !u!1 &800489968
 GameObject:
   m_ObjectHideFlags: 0
@@ -2763,24 +2693,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 461860182}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1497650744 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 2931298583550157867, guid: f6d0b8d659217714889df9939594339f, type: 3}
-  m_PrefabInstance: {fileID: 9106395464152885911}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1497650749
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1497650744}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf242939bcb8f264db9049656af36917, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  minDragDistance: 50
 --- !u!1 &1626943447
 GameObject:
   m_ObjectHideFlags: 0
@@ -3052,24 +2964,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1822182114}
   m_Mesh: {fileID: 4300000, guid: 7f9b57a02a16e55429c68854f45a8801, type: 3}
---- !u!1 &1835358031 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 2427179013533286662, guid: f6d0b8d659217714889df9939594339f, type: 3}
-  m_PrefabInstance: {fileID: 9106395464152885911}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1835358036
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1835358031}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf242939bcb8f264db9049656af36917, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  minDragDistance: 50
 --- !u!1 &1851199737
 GameObject:
   m_ObjectHideFlags: 0
@@ -3138,12 +3032,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
   GlobalObjectIdHash: 869094086
   InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
+  m_InScenePlaced: 1
   ActiveSceneSynchronization: 0
-  SceneMigrationSynchronization: 1
+  SceneMigrationSynchronization: 0
   SpawnWithObservers: 1
   DontDestroyWithOwner: 0
   AutoObjectParentSync: 1
@@ -3240,24 +3136,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1872974188}
   m_Mesh: {fileID: 4300000, guid: 7f9b57a02a16e55429c68854f45a8801, type: 3}
---- !u!1 &1901406741 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 4398704875851574051, guid: f6d0b8d659217714889df9939594339f, type: 3}
-  m_PrefabInstance: {fileID: 9106395464152885911}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1901406746
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1901406741}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf242939bcb8f264db9049656af36917, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  minDragDistance: 50
 --- !u!1 &1953621683
 GameObject:
   m_ObjectHideFlags: 0
@@ -3530,24 +3408,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1993785466}
   m_Mesh: {fileID: 4300000, guid: 769d335a9d1fc3948bfb71adea34202c, type: 3}
---- !u!1 &1997965757 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 3445831731448227398, guid: f6d0b8d659217714889df9939594339f, type: 3}
-  m_PrefabInstance: {fileID: 9106395464152885911}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1997965762
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1997965757}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf242939bcb8f264db9049656af36917, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  minDragDistance: 50
 --- !u!1 &2000613248
 GameObject:
   m_ObjectHideFlags: 0
@@ -4418,31 +4278,7 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8620007091083267714, guid: f6d0b8d659217714889df9939594339f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1166083230}
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 3445831731448227398, guid: f6d0b8d659217714889df9939594339f, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1997965762}
-    - targetCorrespondingSourceObject: {fileID: 4398704875851574051, guid: f6d0b8d659217714889df9939594339f, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1901406746}
-    - targetCorrespondingSourceObject: {fileID: 3119836334682098635, guid: f6d0b8d659217714889df9939594339f, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 62503043}
-    - targetCorrespondingSourceObject: {fileID: 5979120796068110159, guid: f6d0b8d659217714889df9939594339f, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 277915222}
-    - targetCorrespondingSourceObject: {fileID: 2931298583550157867, guid: f6d0b8d659217714889df9939594339f, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1497650749}
-    - targetCorrespondingSourceObject: {fileID: 2427179013533286662, guid: f6d0b8d659217714889df9939594339f, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1835358036}
-    - targetCorrespondingSourceObject: {fileID: 2250623342747117314, guid: f6d0b8d659217714889df9939594339f, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 320526443}
-    - targetCorrespondingSourceObject: {fileID: 1608134972887492440, guid: f6d0b8d659217714889df9939594339f, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 763583229}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: f6d0b8d659217714889df9939594339f, type: 3}
 --- !u!114 &9106395464152885912 stripped
 MonoBehaviour:
