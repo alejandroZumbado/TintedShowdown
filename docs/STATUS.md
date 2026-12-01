@@ -53,7 +53,7 @@ eventualmente `git stash drop`.
 
 ## Próximos pasos sugeridos
 
-1. Abrir esta carpeta en Unity 6000.3.13f1 y confirmar que compila sin errores.
+1. Abrir esta carpeta en Unity 6000.3.29f1 y confirmar que compila sin errores.
 2. Ver `docs/PROJECT_OVERVIEW.md` para la sección "Pendiente / sin confirmar" del juego.
 3. Ver `docs/QUICKLOBBY_PACKAGE.md` — primer paso ahí: confirmar el commit de los 3 fixes de code review.
 4. Decidir si actualizar el remote `origin` del juego a la cuenta `alejandroZumbado`.

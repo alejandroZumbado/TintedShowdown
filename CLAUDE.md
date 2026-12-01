@@ -20,7 +20,7 @@ this `E:\Users\Alejandro\Opal\Tinted Showdown` copy is now the active working co
 
 ## Project
 
-**Tinted Showdown** — Unity 6000.3.13f1, online 2–4 player FFA color-matching game.
+**Tinted Showdown** — Unity 6000.3.29f1, online 2–4 player FFA color-matching game.
 Platforms: PC, Android, WebGL. Published build: https://alejandrozumbado.github.io/tinted-showdown-build/
 Studio/brand: `companyName` **Drixwave**, Android package **`com.drixwave.tintedshowdown`** (set 2026-09-23; was `DefaultCompany` / placeholder `com.tintedshowdown.game`). Don't change either after a store release: the package is permanent on Google Play and `companyName` is part of the PlayerPrefs save location.
 
@@ -34,7 +34,7 @@ Studio/brand: `companyName` **Drixwave**, Android package **`com.drixwave.tinted
 ## Commands
 
 There is no CLI build/lint/test workflow — this is a Unity project, driven from the Editor
-(`E:\versionesUnity\6000.3.13f1\Editor\Unity.exe`) or via `-executeMethod` for headless runs.
+(`E:\versionesUnity\6000.3.29f1\Editor\Unity.exe`) or via `-executeMethod` for headless runs.
 No test framework is set up in `Assets/` (no `asmdef`, no `Tests/` folder).
 
 - **Setup wiring** (menu, run once per fresh scene state): `Tinted Showdown → Setup All (run once)`

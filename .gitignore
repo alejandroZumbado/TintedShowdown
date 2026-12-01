@@ -55,3 +55,6 @@ Assets/UserChoices.choices.meta
 
 # MPPM config (específico por máquina)
 ProjectSettings/VirtualProjectsConfig.json
+# Local session entry point (not pushed)
+INIT.md
+INIT_HISTORY.md

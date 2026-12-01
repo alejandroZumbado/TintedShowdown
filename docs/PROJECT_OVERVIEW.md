@@ -27,7 +27,7 @@ Unity Relay**. Publicado en WebGL vía GitHub Pages.
 
 ## Stack técnico
 
-- Unity 6000.3.13f1 (proyecto original abierto con 6000.1.7f1, actualizado después)
+- Unity 6000.3.29f1 (original 6000.1.7f1 → 6000.3.13f1 → 6000.3.29f1 el 2026-11-30)
 - Netcode for GameObjects 2.1.1 + Unity Relay + Unity Services (auth/core/relay)
 - Ambiente día/noche: paquete BOXOPHOBIC (Skybox Cubemap Extended)
 - Template WebGL propio responsive: `Assets/WebGLTemplates/TintedShowdown/`
@@ -188,4 +188,4 @@ mismo resultado percibido por el jugador. Detalle técnico completo en `CLAUDE.m
 3. `cd` a esa carpeta de build → commit + push a `tinted-showdown-build` → Pages se actualiza solo
 4. Aparte, commit + push del código fuente a este repo (`TintedShowdown`)
 
-Unity Editor: `E:\versionesUnity\6000.3.13f1\Editor\Unity.exe`
+Unity Editor: `E:\versionesUnity\6000.3.29f1\Editor\Unity.exe`
