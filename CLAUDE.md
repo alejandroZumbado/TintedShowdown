@@ -53,10 +53,11 @@ No test framework is set up in `Assets/` (no `asmdef`, no `Tests/` folder).
 
 | Package | Role |
 |---|---|
-| `com.unity.netcode.gameobjects` 2.1.1 | State sync, NetworkVariable, ClientRpc |
-| `com.unity.services.relay` 1.1.1 | Relay allocation, join codes |
-| `com.unity.services.authentication` 3.3.3 | Anonymous UGS login (required by Relay) |
-| `com.unity.services.core` 1.12.5 | UGS base |
+| `com.unity.netcode.gameobjects` 2.14.0 | State sync, NetworkVariable, ClientRpc |
+| `com.unity.services.multiplayer` 2.4.1 | Relay allocation, join codes (Relay SDK now bundled here; no standalone `services.relay` in manifest — `Unity.Services.Relay` namespace still used) |
+| `com.unity.services.authentication` 3.8.1 | Anonymous UGS login (required by Relay) |
+| `com.unity.services.core` 1.18.0 | UGS base |
+| `com.unity.multiplayer.playmode` 2.0.2 | MPPM (virtual players for local multi-client testing) |
 
 Architecture: **1 Host + up to 3 Clients**. Host is always player 1. No dedicated server, no matchmaking. Players join via a **6-char join code** (like Among Us).
 

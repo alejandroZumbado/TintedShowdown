@@ -159,13 +159,16 @@ limpieza de jugadores manuales en Arena, `PlayerPrefab = null`, lock de orientac
 - Android — sin probar
 - Performance con 3-4 jugadores simultáneos
 - ~~Softlock si quedan 1 o 0 jugadores conectados a mitad de partida~~ — **arreglado 2026-08-22**
-- Sin límite de rondas/empate si nadie llega a 10 puntos — sigue pendiente
-- Aislamiento de `PlayerPrefs` (nombre de jugador) entre Virtual Players de MPPM — sin confirmar
-  (solución propuesta no implementada: sufijar la key con el argumento `-name` de MPPM)
-- El flujo online (crear sala / entrar con 2+ jugadores reales) no se retesteó en vivo con
-  2 clientes reales después de los cambios de esta sesión — se revisó el código a fondo
-  (los cambios de `GameManager`/`LobbyUIManager`/`SessionNetworkManager` para el modo solo
-  quedan detrás de `BotCountToSpawn == 0` o son aditivos) pero falta la confirmación real
+- ~~Sin límite de rondas/empate si nadie llega a 10 puntos~~ — **no es pendiente: decisión de diseño** (partidas largas/indefinidas son intencionales)
+- `PlayerPrefs` NO se aíslan entre Virtual Players de MPPM — **confirmado 2026-12-01**
+  (host y Player 2 mostraron el mismo `MatchStats` 2 jugadas/1 ganada). Solo afecta tests locales
+  (nombre y stats compartidos); solución propuesta no implementada: sufijar la key con el `-name` de MPPM
+- ~~Flujo online sin retestear~~ — **probado 2026-12-01 con NGO 2.14 (Unity 6000.3.29f1)**, Editor host
+  + MPPM Player 2 vía Relay (udp): crear sala/unirse con código, sync de colores y puntaje en ambos
+  sentidos, ganador a 10 en ambos, "Jugar de nuevo", y desconexión del cliente a mitad de partida
+  (host muestra "Los demás jugadores se desconectaron"). 0 errores. Ruido benigno: warning
+  `[SNM] LobbyNetwork not found in SpawnedObjects` en el host al desconectarse un cliente en Arena
+  (`HandleDisconnect` busca `LobbyNetwork`, que vive en GameMenu y ya se destruyó)
 - Remote de git actualizado a `alejandroZumbado/TintedShowdown` — pendiente que el usuario
   lo corra a mano (bloqueado por el harness de Claude Code, ver sesión 2026-08-22)
 
