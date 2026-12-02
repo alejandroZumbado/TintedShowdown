@@ -123,6 +123,33 @@ public class LobbyUIManager : MonoBehaviour
         Debug.Log("[LobbyUI] Start: events subscribed");
     }
 
+    // Android back button arrives as KeyCode.Escape (old Input Manager is active —
+    // activeInputHandler 0). Same navigation on PC/WebGL, except quitting: Escape must
+    // never close the desktop/browser game by accident.
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape)) HandleBack();
+    }
+
+    private void HandleBack()
+    {
+        if (createPanel.activeSelf || (historyPanel != null && historyPanel.activeSelf))
+            ShowPanel(menuPanel);
+        else if (waitPanel.activeSelf || winPanel.activeSelf)
+            OnBackToMenu(); // leaves the room/match, same as the on-screen "back" button
+        else if (namePanel.activeSelf && !string.IsNullOrWhiteSpace(PlayerPrefs.GetString(PlayerNameKey, "")))
+            ShowPanel(menuPanel);
+        else if (menuPanel.activeSelf || namePanel.activeSelf)
+            QuitOnAndroid();
+        // else: mid-match (no lobby panel open) — ignored on purpose, an accidental back
+        // press must not throw the player out of a running online match.
+    }
+
+    private static void QuitOnAndroid()
+    {
+        if (Application.platform == RuntimePlatform.Android) Application.Quit();
+    }
+
     // ─── Called by ActionPlayerManager when local player spawns ──────────────
 
     public void SetLocalPlayer(ActionPlayerManager player)
@@ -278,6 +305,9 @@ public class LobbyUIManager : MonoBehaviour
         finally
         {
             EndLoading(playSoloButton, original);
+            // CreateSoloRoomAsync reports failures via OnError and returns without a
+            // running host — without this, the player was stuck on "Cargando partida...".
+            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) ShowPanel(menuPanel, keepError: true);
         }
     }
 
@@ -403,7 +433,9 @@ public class LobbyUIManager : MonoBehaviour
         SceneManager.LoadScene("GameMenu");
     }
 
-    private void ShowPanel(GameObject target)
+    // keepError: for switching panels right after a failure was reported, so the toast
+    // explaining it isn't wiped in the same frame.
+    private void ShowPanel(GameObject target, bool keepError = false)
     {
         menuPanel.SetActive(target == menuPanel);
         createPanel.SetActive(target == createPanel);
@@ -411,7 +443,7 @@ public class LobbyUIManager : MonoBehaviour
         winPanel.SetActive(target == winPanel);
         namePanel.SetActive(target == namePanel);
         if (historyPanel != null) historyPanel.SetActive(target == historyPanel);
-        HideError();
+        if (!keepError) HideError();
     }
 
     // Toast lives outside any panel (see TintedShowdownSetup.EnsureErrorToast) so it's

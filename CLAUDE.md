@@ -49,6 +49,10 @@ No test framework is set up in `Assets/` (no `asmdef`, no `Tests/` folder).
   Outputs to `E:\Users\Alejandro\Opal\Builds\Tinten Showdown` (separate git repo, deploys to
   GitHub Pages — not part of this repo). Full deploy flow in `docs/PROJECT_OVERVIEW.md`.
 
+- **Build Android for Play Store** (.aab, upload key, target SDK 36, auto versionCode++):
+  `-buildTarget Android -executeMethod PlatformBuilds.BuildAndroidPlayStore` — needs env
+  `TS_KEYSTORE_PASS`; full flow in `docs/PLAY_STORE.md`. Debug APK: `PlatformBuilds.BuildAndroid`.
+
 ## Network Stack
 
 | Package | Role |
@@ -178,6 +182,11 @@ GameMenu.unity  →  (all players joined)  →  server loads Arena.unity
 - Picks one of 3 `EnvironmentPreset` entries (Day/Night/Blend: skybox, fog, sun light,
   `environment` rig rotation) via server-rolled `NetworkVariable<int>` in `OnNetworkSpawn`,
   replicated to all clients — see `## EnvironmentManager` section below for setup status
+
+### `SafeAreaRoot.cs` (MonoBehaviour, auto-attached at runtime)
+- Added by itself to every root screen-space Canvas on each scene load (not wired in
+  scenes/prefabs); wraps the canvas children in a "SafeArea" child fitted to
+  `Screen.safeArea` (phone notch). Don't rely on canvas child paths/indices.
 
 ### `Assets/Scripts/Editor/TintedShowdownSetup.cs` and `WebGLBuildScript.cs`
 - Editor-only automation — see `## Commands` above. `TintedShowdownSetup` is idempotent

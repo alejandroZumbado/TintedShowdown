@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -7,6 +8,7 @@ using UnityEngine;
 // Builds de Windows y Android, desde el menú o sin abrir Unity:
 //   Unity.exe -batchmode -quit -projectPath <repo> -buildTarget Win64   -executeMethod PlatformBuilds.BuildWindows
 //   Unity.exe -batchmode -quit -projectPath <repo> -buildTarget Android -executeMethod PlatformBuilds.BuildAndroid
+//   Unity.exe -batchmode -quit -projectPath <repo> -buildTarget Android -executeMethod PlatformBuilds.BuildAndroidPlayStore
 // En batchmode sale con código 1 si falla. Salida en E:\Users\Alejandro\Opal\Builds\
 // (misma convención que WebGLBuildScript y que Cannons).
 public static class PlatformBuilds
@@ -14,17 +16,105 @@ public static class PlatformBuilds
     private const string BuildsRoot = @"E:\Users\Alejandro\Opal\Builds";
     private static string WindowsExe => Path.Combine(BuildsRoot, "Tinted Showdown Windows", "Tinted Showdown.exe");
     private static string AndroidApk => Path.Combine(BuildsRoot, "Tinted Showdown Android", "TintedShowdown.apk");
+    private static string AndroidAab => Path.Combine(BuildsRoot, "Tinted Showdown Android", "TintedShowdown.aab");
+
+    // Upload key de Play Store. Vive FUERA del repo a propósito: si se filtra o se pierde
+    // hay que pedirle a Google un reset de upload key. Hacer backup (USB/nube privada).
+    // Las contraseñas NUNCA van en código ni en ProjectSettings: se leen de variables de
+    // entorno que Alejandro define en su terminal antes del build.
+    private const string DefaultKeystorePath = @"E:\Users\Alejandro\Opal\Keys\tintedshowdown-upload.keystore";
+    private const string DefaultKeyAlias = "upload";
+    private const string EnvKeystorePath = "TS_KEYSTORE_PATH";
+    private const string EnvKeystorePass = "TS_KEYSTORE_PASS";
+    private const string EnvKeyAlias = "TS_KEY_ALIAS";
+    private const string EnvKeyAliasPass = "TS_KEY_ALIAS_PASS"; // opcional: si falta, usa TS_KEYSTORE_PASS
+
+    // Google Play exige API 36 (Android 16) para apps nuevas y updates desde 2026-08-31.
+    // Subirlo cuando Play anuncie el siguiente (se espera API 37 en 2027).
+    private const int RequiredTargetSdk = 36;
 
     [MenuItem("Tinted Showdown/Build Windows")]
     public static void BuildWindows() => Finish(Build(BuildTarget.StandaloneWindows64, WindowsExe));
 
     // APK firmado con la llave debug de Unity: para instalar y probar, NO para
-    // Play Store (eso requiere .aab + keystore propio).
-    [MenuItem("Tinted Showdown/Build Android APK")]
+    // Play Store (eso es BuildAndroidPlayStore).
+    [MenuItem("Tinted Showdown/Build Android APK (debug)")]
     public static void BuildAndroid()
     {
         EditorUserBuildSettings.buildAppBundle = false; // .apk, no .aab
+        PlayerSettings.Android.useCustomKeystore = false;
         Finish(Build(BuildTarget.Android, AndroidApk));
+    }
+
+    /// <summary>
+    /// .aab firmado con la upload key, listo para subir a Play Console.
+    /// Sube versionCode en 1 en cada llamada (Play rechaza un código repetido; los saltos
+    /// por builds fallidos no importan). Falla explícitamente si falta keystore o contraseña,
+    /// en vez de caer a la llave debug (Play rechazaría ese .aab).
+    /// </summary>
+    [MenuItem("Tinted Showdown/Build Android AAB (Play Store)")]
+    public static void BuildAndroidPlayStore()
+    {
+        if (!TryConfigureUploadKey(out string error))
+        {
+            Debug.LogError($"[Build Android AAB] {error}");
+            Finish(false);
+            return;
+        }
+
+        bool ok = false;
+        try
+        {
+            PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)RequiredTargetSdk;
+            PlayerSettings.Android.bundleVersionCode++;
+            AssetDatabase.SaveAssets(); // persiste versionCode en ProjectSettings (commitear)
+            Debug.Log($"[Build Android AAB] version {PlayerSettings.bundleVersion} (code {PlayerSettings.Android.bundleVersionCode}), targetSdk {RequiredTargetSdk}");
+
+            EditorUserBuildSettings.buildAppBundle = true;
+            ok = Build(BuildTarget.Android, AndroidAab);
+        }
+        finally
+        {
+            // No dejar ruta/alias guardados en ProjectSettings (se commitea); las
+            // contraseñas Unity no las serializa nunca, pero igual se limpian.
+            PlayerSettings.Android.useCustomKeystore = false;
+            PlayerSettings.Android.keystorePass = string.Empty;
+            PlayerSettings.Android.keyaliasPass = string.Empty;
+            EditorUserBuildSettings.buildAppBundle = false;
+            AssetDatabase.SaveAssets();
+        }
+        // Fuera del try: EditorApplication.Exit corta el proceso y el finally no correría.
+        Finish(ok);
+    }
+
+    static bool TryConfigureUploadKey(out string error)
+    {
+        string path = Environment.GetEnvironmentVariable(EnvKeystorePath);
+        if (string.IsNullOrEmpty(path)) path = DefaultKeystorePath;
+        string storePass = Environment.GetEnvironmentVariable(EnvKeystorePass);
+        string alias = Environment.GetEnvironmentVariable(EnvKeyAlias);
+        if (string.IsNullOrEmpty(alias)) alias = DefaultKeyAlias;
+        string aliasPass = Environment.GetEnvironmentVariable(EnvKeyAliasPass);
+        if (string.IsNullOrEmpty(aliasPass)) aliasPass = storePass;
+
+        if (!File.Exists(path))
+        {
+            error = $"Keystore no encontrado en '{path}'. Crearlo con keytool (ver docs/PLAY_STORE.md) o definir {EnvKeystorePath}.";
+            return false;
+        }
+        if (string.IsNullOrEmpty(storePass))
+        {
+            error = $"Falta la variable de entorno {EnvKeystorePass} (contraseña del keystore).";
+            return false;
+        }
+
+        PlayerSettings.Android.useCustomKeystore = true;
+        PlayerSettings.Android.keystoreName = path;
+        PlayerSettings.Android.keystorePass = storePass;
+        PlayerSettings.Android.keyaliasName = alias;
+        PlayerSettings.Android.keyaliasPass = aliasPass;
+        error = null;
+        return true;
     }
 
     static bool Build(BuildTarget target, string outputPath)

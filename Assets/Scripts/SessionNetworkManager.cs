@@ -33,6 +33,17 @@ public class SessionNetworkManager : MonoBehaviour
         Debug.Log("[SNM] Awake");
     }
 
+    // Without this, having no connection surfaced as the generic per-action message
+    // (e.g. "Sala no encontrada o llena" on join), sending players to check the wrong thing.
+    // Gotcha: internetReachability only says a network interface is up, not that the
+    // internet actually works — a real outage still falls through to those catch blocks.
+    private bool EnsureOnline()
+    {
+        if (Application.internetReachability != NetworkReachability.NotReachable) return true;
+        OnError?.Invoke("Sin conexión a internet. Revisá tu Wi-Fi o datos.");
+        return false;
+    }
+
     private async Task InitServicesAsync()
     {
         if (UnityServices.State != ServicesInitializationState.Initialized)
@@ -53,6 +64,7 @@ public class SessionNetworkManager : MonoBehaviour
 
     public async Task CreateSoloRoomAsync()
     {
+        if (!EnsureOnline()) return;
         try
         {
             await InitServicesAsync();
@@ -92,6 +104,7 @@ public class SessionNetworkManager : MonoBehaviour
 
     public async Task CreateRoomAsync(int maxPlayers)
     {
+        if (!EnsureOnline()) return;
         try
         {
             await InitServicesAsync();
@@ -138,6 +151,7 @@ public class SessionNetworkManager : MonoBehaviour
 
     public async Task JoinRoomAsync(string joinCode)
     {
+        if (!EnsureOnline()) return;
         try
         {
             await InitServicesAsync();
