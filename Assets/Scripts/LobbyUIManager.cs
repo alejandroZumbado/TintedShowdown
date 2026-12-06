@@ -55,6 +55,7 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private Button backToMenuButton;
     [SerializeField] private Button playAgainButton;
     [SerializeField] private GameObject waitHostText;
+    [SerializeField] private WinScreenFx winScreenFx; // optional: splat + headline, wired by SalpiconThemeSetup
 
     [Header("Match History")]
     [SerializeField] private TextMeshProUGUI historyStatsText;
@@ -84,6 +85,8 @@ public class LobbyUIManager : MonoBehaviour
         ShowPanel(hasName ? menuPanel : namePanel);
         if (backToMenuButton != null) backToMenuButton.onClick.AddListener(OnBackToMenu);
         if (errorToastRoot != null) errorToastRoot.SetActive(false);
+        if (AdsService.AdsApply)
+            PrivacyConsentDialog.AddMenuButton(menuPanel.transform, () => AdsService.Instance?.AskPrivacyConsent());
 
         if (SessionNetworkManager.Instance == null)
         {
@@ -133,6 +136,8 @@ public class LobbyUIManager : MonoBehaviour
 
     private void HandleBack()
     {
+        if (PrivacyConsentDialog.HandleBack()) return; // it covers the panels below
+
         if (createPanel.activeSelf || (historyPanel != null && historyPanel.activeSelf))
             ShowPanel(menuPanel);
         else if (waitPanel.activeSelf || winPanel.activeSelf)
@@ -238,11 +243,11 @@ public class LobbyUIManager : MonoBehaviour
         UpdateMaxPlayersHighlight();
     }
 
-    // Colors of the 2/3/4-player buttons — default matches MakeButton's base Image
-    // color, Selected is a bright accent so the current pick reads clearly at any scale
-    // (an Outline effect was tried first but was too subtle to notice — see setup script).
-    private static readonly Color32 MaxPlayersDefaultColor  = new Color32(255, 255, 255, 200);
-    private static readonly Color32 MaxPlayersSelectedColor = new Color32(255, 205, 40, 230);
+    // Colors of the 2/3/4-player buttons — default matches the neutral button fill set by
+    // SalpiconThemeSetup, Selected is the theme yellow so the current pick reads clearly at
+    // any scale (an Outline effect was tried first but was too subtle to notice).
+    private static readonly Color32 MaxPlayersDefaultColor  = SalpiconTheme.White;
+    private static readonly Color32 MaxPlayersSelectedColor = SalpiconTheme.Yellow;
 
     // Highlights the currently-selected player-count button — buttons are ordered 2/3/4
     // players, matching maxPlayerButtons[0..2].
@@ -396,12 +401,26 @@ public class LobbyUIManager : MonoBehaviour
         winPanel.SetActive(true);
         winnerText.text = message;
 
-        // score >= 10 (GameManager.WinScore) is the actual win condition — reading it
-        // off the synced NetworkVariable is more robust than parsing our own name out of
-        // the formatted message string. Also fires (harmlessly, correctly False) for the
-        // "opponents disconnected" end-of-match message GameManager.UnregisterPlayer sends.
-        if (localPlayer != null && localPlayer.score.Value >= 10)
+        // Who won is read off the synced scores (more robust than parsing our own name
+        // out of the formatted message); the message only tells if there IS a winner.
+        // GameManager's winner messages are "¡X ganó!" / "¡X y Y ganaron!"; the only other
+        // one ("Los demás jugadores se desconectaron.") has no winner. Keep in sync.
+        bool hasWinner = message.StartsWith("¡");
+        ActionPlayerManager top = hasWinner ? FindTopScorer() : null;
+        // Compared against the top score, not ">= 10": the RPC can arrive a tick before
+        // the winning score's NetworkVariable update, which made wins go unrecorded.
+        bool localWon = hasWinner && localPlayer != null && top != null
+                        && localPlayer.score.Value >= top.score.Value;
+        if (localWon)
             MatchStats.RecordWin(_lastMatchWasSolo);
+
+        Color32? winnerColor = top != null ? BodyColorOf(top) : null;
+        string title = localWon ? "¡Ganaste!" : hasWinner ? "¡Casi!" : "Fin de la partida";
+        if (winScreenFx != null) winScreenFx.Present(title, winnerColor);
+
+        // Only counts toward the ad cap — the ad itself waits for OnBackToMenu (session
+        // closed). Showing it here would pause Unity and drop the Relay connection.
+        AdFrequencyPolicy.RecordMatchFinished();
 
         // Only the host can restart — same connected roster, no reconnection needed
         bool isHost = NetworkManager.Singleton != null && NetworkManager.Singleton.IsHost;
@@ -417,10 +436,26 @@ public class LobbyUIManager : MonoBehaviour
 
     // ─── Internal helpers ─────────────────────────────────────────────────────
 
+    // Highest score among spawned players (ties: first found — the splat needs one color).
+    private static ActionPlayerManager FindTopScorer()
+    {
+        ActionPlayerManager best = null;
+        foreach (var player in FindObjectsByType<ActionPlayerManager>(FindObjectsSortMode.None))
+            if (best == null || player.score.Value > best.score.Value) best = player;
+        return best;
+    }
+
+    private static Color32? BodyColorOf(ActionPlayerManager player)
+    {
+        int index = player.bodyColor.Value;
+        return index >= 0 && index < SalpiconTheme.GameColors.Length ? SalpiconTheme.GameColors[index] : null;
+    }
+
     private void OnHostLeft()
     {
         winnerText.text = "El host se desconectó.";
         winPanel.SetActive(true);
+        if (winScreenFx != null) winScreenFx.Present("Fin de la partida", null);
     }
 
     public void OnBackToMenuPublic() => OnBackToMenu();
@@ -431,6 +466,10 @@ public class LobbyUIManager : MonoBehaviour
         localPlayer = null;
         ShowPanel(menuPanel);
         SceneManager.LoadScene("GameMenu");
+
+        // Safe point for an interstitial: Disconnect() above already closed the session.
+        // AdsService applies the frequency cap and is a no-op off Android.
+        AdsService.Instance?.TryShowInterstitial();
     }
 
     // keepError: for switching panels right after a failure was reported, so the toast

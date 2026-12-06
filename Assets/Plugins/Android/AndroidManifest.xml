@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Custom Main Manifest (Player Settings > Android > Publishing > Custom Main Manifest).
+     Based on Unity 6000.3.29f1's default Apk/UnityManifest.xml, keeping only the Activity
+     block because Application Entry = Activity (androidApplicationEntry: 1). If Application
+     Entry is ever switched to GameActivity, swap this block for the GameActivity one from
+     the editor template, or the app will have no launcher activity. -->
+<manifest
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Ads (LevelPlay, F2.1): Android 13+ (API 33+) denies the advertising ID without
+         this permission. Target SDK is 36, so it is required. Declaring it also means the
+         Play Console "Data safety" / "Advertising ID" form must say the app uses it. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
+    <application>
+        <activity android:name="com.unity3d.player.UnityPlayerActivity"
+                  android:theme="@style/UnityThemeSelector">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
+        </activity>
+    </application>
+</manifest>
