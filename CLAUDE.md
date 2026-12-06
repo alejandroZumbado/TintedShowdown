@@ -183,6 +183,13 @@ GameMenu.unity  →  (all players joined)  →  server loads Arena.unity
   `environment` rig rotation) via server-rolled `NetworkVariable<int>` in `OnNetworkSpawn`,
   replicated to all clients — see `## EnvironmentManager` section below for setup status
 
+### `IntroVideo.cs` (MonoBehaviour, self-created at runtime)
+- Drixwave brand intro (2026-12-05): plays `StreamingAssets/Intro/drixwave_intro.mp4` (720p
+  H.264 baseline, 8 s) full-screen once per launch over `GameMenu`, by URL (WebGL-compatible).
+  Skippable; auto-skips on error / 6 s without a frame; muted on WebGL. Builds its Canvas in
+  `Start` so `SafeAreaRoot` doesn't wrap it. Master + Blender/audio sources live outside the repo
+  in `E:\Users\Alejandro\Opal\Builds\Tinted Showdown Intro\` (README there).
+
 ### `SafeAreaRoot.cs` (MonoBehaviour, auto-attached at runtime)
 - Added by itself to every root screen-space Canvas on each scene load (not wired in
   scenes/prefabs); wraps the canvas children in a "SafeArea" child fitted to
