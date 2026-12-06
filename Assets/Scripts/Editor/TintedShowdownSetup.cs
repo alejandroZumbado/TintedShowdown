@@ -73,10 +73,14 @@ public static class TintedShowdownSetup
 
     private static void RunSetupSteps()
     {
+        // Theme sprites + font first: the scene/prefab passes below load them.
+        SalpiconThemeSetup.EnsureAssets();
         SetupMobileLandscape();
         SetupAndroidPlayerSettings();
         SetupWebGLPlayerSettings();
         SetupPlayerPrefab();
+        using (var playerScope = new PrefabUtility.EditPrefabContentsScope(PlayerPrefabPath))
+            SalpiconThemeSetup.ApplyToPlayerLabels(playerScope.prefabContentsRoot);
         SetupCanvasPrefab();
         SetupGameMenuScene();
         SetupArenaScene();
@@ -396,6 +400,10 @@ public static class TintedShowdownSetup
         // bottom corners instead, out of the way of the action.
         ApplyCornerLayout(root.transform.Find("UIChangeColor"), anchorRight: false);
         ApplyCornerLayout(root.transform.Find("UIAttackColor"), anchorRight: true);
+
+        // Salpicón look (bigger tiles + icons + headers + timer). Runs after
+        // ApplyCornerLayout on purpose: the theme owns the final HUD sizes.
+        SalpiconThemeSetup.ApplyToHudCanvas(root);
     }
 
     private static void ApplyCornerLayout(Transform group, bool anchorRight)
@@ -596,6 +604,9 @@ public static class TintedShowdownSetup
         // "Jugar Solo (vs 3 Bots)" entry point — same "Ensure" pattern as the panels
         // above, only adds it if missing.
         EnsureSoloButton(lobbyCanvasGO, lobbyCanvasGO.GetComponent<LobbyUIManager>());
+
+        // Last: restyles everything the Ensure* steps above created (Salpicón theme).
+        SalpiconThemeSetup.ApplyToLobbyCanvas(lobbyCanvasGO);
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -1074,6 +1085,11 @@ public static class TintedShowdownSetup
 
         // Timer radial fill image
         var timerImage = SetupTimerUI();
+
+        // Also on the scene instance: older per-instance overrides (timer color/size,
+        // grid layout) would otherwise hide the restyled prefab values.
+        SalpiconThemeSetup.ApplyToHudCanvas(
+            Object.FindFirstObjectByType<ColorButtonProxy>(FindObjectsInactive.Include)?.gameObject);
 
         // Assign all references to GameManager
         var so        = new SerializedObject(gm);

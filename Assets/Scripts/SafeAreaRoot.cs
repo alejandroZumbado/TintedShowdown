@@ -13,7 +13,8 @@ using UnityEngine.SceneManagement;
 /// Attached automatically to every root screen-space Canvas on each scene load (see
 /// <see cref="AttachToSceneCanvases"/>) instead of being wired in scenes/prefabs, so it
 /// can't be forgotten on a new canvas. Gotcha: full-screen panel backgrounds also end up
-/// inside the safe area (a thin strip of camera shows behind the notch) — accepted.
+/// inside the safe area (a strip of 3D sky showed behind the notch on the test phone) —
+/// backgrounds that must reach the screen edges carry <see cref="SafeAreaBleed"/>.
 /// </summary>
 [DisallowMultipleComponent]
 public class SafeAreaRoot : MonoBehaviour

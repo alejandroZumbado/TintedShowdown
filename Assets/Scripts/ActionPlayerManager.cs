@@ -67,12 +67,14 @@ public class ActionPlayerManager : NetworkBehaviour
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Owner);
 
+    // Same 4 colors as the HUD buttons (SalpiconTheme) so a body on screen matches the
+    // button you'd press to hit it — pure Color.red/blue/... looked off next to the UI.
     private static readonly Color[] ColorMap =
     {
-        Color.red,
-        Color.blue,
-        Color.green,
-        Color.yellow
+        SalpiconTheme.Red,
+        SalpiconTheme.Blue,
+        SalpiconTheme.Green,
+        SalpiconTheme.Yellow
     };
 
     // Whichever camera is currently active for the LOCAL viewer — not necessarily this
