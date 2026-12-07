@@ -37,5 +37,5 @@ APK debug para instalar directo en un teléfono: `PlatformBuilds.BuildAndroid` (
 - Sin internet: mensaje "Sin conexión a internet" antes de intentar Relay.
 
 ## Pendiente fuera del código (Play Console)
-- Cuenta developer, política de privacidad (UGS login anónimo; luego anuncios), Data safety, clasificación IARC, público objetivo, ficha (ícono 512, gráfico 1024×500, capturas).
+- Cuenta developer, política de privacidad (UGS login anónimo; luego anuncios), Data safety (respuestas listas en `docs/DATA_SAFETY.md`), clasificación IARC, público objetivo, ficha (ícono 512, gráfico 1024×500, capturas).
 - Cuenta personal nueva: prueba cerrada con ~12 testers por 14 días antes de producción.
