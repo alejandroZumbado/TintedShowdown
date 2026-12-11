@@ -86,6 +86,28 @@
       padding: 24px;
       z-index: 10;
     }
+
+    /* Botón pantalla completa: fijo arriba a la derecha, semitransparente para no
+       tapar el HUD. Fuera de #unity-container para que no lo afecte el letterbox.
+       Oculto (hidden) si el navegador no soporta fullscreen (ej. iPhone Safari). */
+    #fullscreen-btn {
+      position: fixed;
+      top: 8px;
+      right: 8px;
+      z-index: 15;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      background: rgb(0 0 0 / 0.45);
+      color: #fff;
+      cursor: pointer;
+      opacity: 0.7;
+    }
+    #fullscreen-btn:hover, #fullscreen-btn:focus-visible { opacity: 1; }
+    #fullscreen-btn[hidden] { display: none; }
+    #fullscreen-btn svg { width: 24px; height: 24px; display: block; margin: auto; }
   </style>
 </head>
 <body>
@@ -99,6 +121,11 @@
     </div>
     <div id="unity-warning"></div>
   </div>
+  <button id="fullscreen-btn" type="button" aria-label="Pantalla completa" title="Pantalla completa" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path id="fullscreen-icon" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+    </svg>
+  </button>
   <script>
     // ── Layout responsive ──────────────────────────────────────────────────
     // Llena toda la ventana, pero clampeado a un aspect ratio landscape entre
@@ -137,6 +164,59 @@
     window.addEventListener("resize", layout);
     window.addEventListener("orientationchange", layout);
     layout();
+
+    // ── Pantalla completa ─────────────────────────────────────────────────
+    // Se pone en fullscreen toda la página (no solo el canvas) para que layout()
+    // siga manejando el letterbox y el overlay de rotar. Prefijo webkit: Safari
+    // de iPad/macOS viejos. iPhone Safari no soporta fullscreen de elementos →
+    // el botón queda oculto ahí.
+    var fullscreenBtn = document.querySelector("#fullscreen-btn");
+    var fullscreenIcon = document.querySelector("#fullscreen-icon");
+    var root = document.documentElement;
+    var ICON_ENTER = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5";
+    var ICON_EXIT = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5";
+
+    function fullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    function toggleFullscreen() {
+      var request = fullscreenElement()
+        ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+        : (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      // webkit viejo no devuelve Promise; el navegador puede rechazar (iframe, permisos):
+      // se avisa en el banner en vez de fallar en silencio.
+      if (request && request.catch) {
+        request.then(lockLandscape).catch(function (err) {
+          unityShowBanner("No se pudo cambiar a pantalla completa: " + err.message, "warning");
+        });
+      }
+    }
+
+    // En celulares (Android Chrome) bloquea horizontal mientras está en fullscreen.
+    // Desktop/iOS no lo soportan: el error se ignora a propósito (es solo una mejora).
+    function lockLandscape() {
+      if (fullscreenElement() && screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock("landscape").catch(function () {});
+      }
+    }
+
+    function updateFullscreenButton() {
+      var on = !!fullscreenElement();
+      var label = on ? "Salir de pantalla completa" : "Pantalla completa";
+      fullscreenIcon.setAttribute("d", on ? ICON_EXIT : ICON_ENTER);
+      fullscreenBtn.setAttribute("aria-label", label);
+      fullscreenBtn.title = label;
+      // Tras salir/entrar, devuelve el foco al canvas para que el teclado siga yendo al juego.
+      canvas.focus();
+    }
+
+    if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
+      fullscreenBtn.hidden = false;
+      fullscreenBtn.addEventListener("click", toggleFullscreen);
+      document.addEventListener("fullscreenchange", updateFullscreenButton);
+      document.addEventListener("webkitfullscreenchange", updateFullscreenButton);
+    }
 
     // ── Bootstrap de Unity ─────────────────────────────────────────────────
     var canvas = document.querySelector("#unity-canvas");
