@@ -209,6 +209,8 @@ public class ActionPlayerManager : NetworkBehaviour
                     }
                     playerCamera.gameObject.SetActive(true);
                 }
+
+                ShrinkOwnScoreText();
             }
         }
 
@@ -217,6 +219,20 @@ public class ActionPlayerManager : NetworkBehaviour
         // (same MPPM-safe convention used for LobbyUIManager).
         if (IsServer)
             Object.FindFirstObjectByType<GameManager>()?.RegisterPlayer(this);
+    }
+
+    // Your own score sits right in front of your camera: at the prefab size it covered
+    // the opponent straight ahead (Alejandro, 2026-12-11). Only the local human player's
+    // text is changed — opponents' numbers are seen from far away and stay as they are.
+    private const float OwnScoreFontScale = 0.5f;
+    private const float OwnScoreDrop = 0.6f; // world units, lowers it toward your head
+
+    /// <summary>Makes the local player's own floating score smaller and a bit lower.</summary>
+    private void ShrinkOwnScoreText()
+    {
+        if (scoreText == null) return;
+        scoreText.fontSize *= OwnScoreFontScale;
+        scoreText.rectTransform.anchoredPosition += Vector2.down * OwnScoreDrop;
     }
 
     public override void OnNetworkDespawn()
