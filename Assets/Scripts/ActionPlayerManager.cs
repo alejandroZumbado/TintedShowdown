@@ -210,7 +210,7 @@ public class ActionPlayerManager : NetworkBehaviour
                     playerCamera.gameObject.SetActive(true);
                 }
 
-                ShrinkOwnScoreText();
+                PlaceOwnScoreText();
             }
         }
 
@@ -221,18 +221,19 @@ public class ActionPlayerManager : NetworkBehaviour
             Object.FindFirstObjectByType<GameManager>()?.RegisterPlayer(this);
     }
 
-    // Your own score sits right in front of your camera: at the prefab size it covered
-    // the opponent straight ahead (Alejandro, 2026-12-11). Only the local human player's
-    // text is changed — opponents' numbers are seen from far away and stay as they are.
-    private const float OwnScoreFontScale = 0.5f;
-    private const float OwnScoreDrop = 0.6f; // world units, lowers it toward your head
+    // Your own score sits right in front of your camera: at the rivals' size it covered
+    // the opponent straight ahead (Alejandro, 2026-12-11), so the local human player gets
+    // these values instead. Rivals use the ones in Player.prefab (font 11, height 1.85):
+    // don't raise or enlarge those, the round timer hides the front rival's number.
+    private const float OwnScoreFontSize = 7.35f;
+    private const float OwnScoreHeight = 2.124f; // above the player's feet, world units
 
-    /// <summary>Makes the local player's own floating score smaller and a bit lower.</summary>
-    private void ShrinkOwnScoreText()
+    /// <summary>Sizes and places the local player's own floating score for their close-up camera.</summary>
+    private void PlaceOwnScoreText()
     {
         if (scoreText == null) return;
-        scoreText.fontSize *= OwnScoreFontScale;
-        scoreText.rectTransform.anchoredPosition += Vector2.down * OwnScoreDrop;
+        scoreText.fontSize = OwnScoreFontSize;
+        scoreText.rectTransform.anchoredPosition = new Vector2(0f, OwnScoreHeight);
     }
 
     public override void OnNetworkDespawn()
