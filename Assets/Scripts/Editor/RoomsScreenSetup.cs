@@ -18,6 +18,7 @@ using UnityEngine.UI;
 public static class RoomsScreenSetup
 {
     private const int MaxSeats = 4;
+    private const int KickButtonCount = MaxSeats - 2; // neither the host nor the guest who fills the room
     private static readonly Vector2 CardSize = new(1240, 148);
 
     // ─── Creation ─────────────────────────────────────────────────────────────
@@ -37,6 +38,7 @@ public static class RoomsScreenSetup
         EnsureRoomsPanel(canvasGO, lobbyUI);
         EnsureCreateOptions(create, lobbyUI);
         EnsureSeats(wait, "Seats");
+        EnsureKickRow(wait, lobbyUI);
         WireLobbyUI(canvasGO, lobbyUI);
     }
 
@@ -165,6 +167,28 @@ public static class RoomsScreenSetup
         TintedShowdownSetup.WireIntButton(go.GetComponent<Button>(), lobbyUI, nameof(LobbyUIManager.SelectRoomVisibility), isPublic);
     }
 
+    // In a layout group so a single button (always the case in a room for 3) stays centered.
+    private static void EnsureKickRow(Transform wait, LobbyUIManager lobbyUI)
+    {
+        var row = SalpiconThemeSetup.FindOrCreateChild(wait, "KickRow");
+        var group = row.gameObject.EnsureComponent<HorizontalLayoutGroup>();
+        group.spacing                = 20;
+        group.childAlignment         = TextAnchor.MiddleCenter;
+        group.childControlWidth      = group.childControlHeight     = false;
+        group.childForceExpandWidth  = group.childForceExpandHeight = false;
+
+        for (int i = 0; i < KickButtonCount; i++)
+        {
+            string name = $"BtnKick{i}";
+            var existing = FindDeep(wait, name);
+            var go = existing != null ? existing.gameObject
+                                      : TintedShowdownSetup.MakeButton(row.gameObject, name, "Sacar a Jugador", Vector2.zero);
+            go.transform.SetParent(row, false);
+            go.SetActive(false); // LobbyUIManager shows it when a guest arrives
+            TintedShowdownSetup.WireIntButton(go.GetComponent<Button>(), lobbyUI, nameof(LobbyUIManager.OnKickGuestButton), i);
+        }
+    }
+
     private static PaintSeats EnsureSeats(Transform parent, string name)
     {
         var row = SalpiconThemeSetup.FindOrCreateChild(parent, name);
@@ -211,6 +235,10 @@ public static class RoomsScreenSetup
         so.FindProperty("privateRoomButton").objectReferenceValue  = create.Find("BtnPrivate").GetComponent<Button>();
         so.FindProperty("roomVisibilityHint").objectReferenceValue = create.Find("VisibilityHint").GetComponent<TextMeshProUGUI>();
         so.FindProperty("waitSeats").objectReferenceValue          = wait.Find("Seats").GetComponent<PaintSeats>();
+        var kick = so.FindProperty("kickButtons");
+        kick.arraySize = KickButtonCount;
+        for (int i = 0; i < KickButtonCount; i++)
+            kick.GetArrayElementAtIndex(i).objectReferenceValue = wait.Find($"KickRow/BtnKick{i}").GetComponent<Button>();
         so.FindProperty("waitHintText").objectReferenceValue       = wait.Find("WaitHint")?.GetComponent<TextMeshProUGUI>();
         so.ApplyModifiedProperties();
     }
@@ -307,6 +335,17 @@ public static class RoomsScreenSetup
         Button(panel, "BtnCopyCode",   new Vector2(300, -110),  new Vector2(300, 124), 42);
         Button(panel, "BtnCancelWait", new Vector2(0, -300),    new Vector2(420, 136), 44);
         SetLabel(panel, "BtnCancelWait", "Salir");
+
+        var kickRow = panel.Find("KickRow");
+        SalpiconThemeSetup.PlaceCentered(kickRow, new Vector2(0, 440), new Vector2(1200, 116));
+        for (int i = 0; i < KickButtonCount; i++)
+        {
+            Button(kickRow, $"BtnKick{i}", Vector2.zero, new Vector2(590, 116), 38);
+            var label = kickRow.Find($"BtnKick{i}/Label").GetComponent<TMP_Text>();
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode     = TextOverflowModes.Ellipsis;
+            label.richText         = false; // written by a stranger: never interpret tags
+        }
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────

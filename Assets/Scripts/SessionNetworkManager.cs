@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading.Tasks;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -13,7 +12,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>How an attempt to enter a room ended.</summary>
-public enum JoinOutcome { Joined, Full, AlreadyStarted, VersionMismatch, NotFound, ConnectionFailed, Offline }
+public enum JoinOutcome { Joined, Full, AlreadyStarted, VersionMismatch, Kicked, NotFound, ConnectionFailed, Offline }
 
 // Handles UGS login, Relay room creation/joining, and scene transition to game.
 // Public rooms are additionally posted in RoomDirectory; the connection itself is always Relay.
@@ -29,6 +28,8 @@ public class SessionNetworkManager : MonoBehaviour
     public event Action<string> OnSessionLost;
     public event Action<string> OnError;
     public event Action<int, int> OnPlayerCountChanged;
+    /// <summary>Host only: who is in the waiting room, in order of arrival (the host not included).</summary>
+    public event Action<IReadOnlyList<RoomGuest>> OnGuestsChanged;
 
     private const int QuickPlayRoomSize = 2; // room "jugar ya" creates when none is open: 2 starts the soonest
     private const int QuickPlayMaxAttempts = 3;
@@ -39,6 +40,7 @@ public class SessionNetworkManager : MonoBehaviour
     private const string ReasonFull = "ROOM_FULL";
     private const string ReasonStarted = "ROOM_STARTED";
     private const string ReasonVersion = "ROOM_VERSION";
+    private const string ReasonKicked = "ROOM_KICKED";
 
     private int _maxPlayers;
     private bool _matchStarted;
@@ -50,6 +52,11 @@ public class SessionNetworkManager : MonoBehaviour
     // requests arriving together would otherwise both see the last seat as free.
     private readonly Dictionary<ulong, int> _recentApprovals = new Dictionary<ulong, int>();
     private const int ApprovalGraceFrames = 10;
+
+    // Host side, for the current room only. _approvedGuests can briefly hold someone who was
+    // let in but is still connecting; ConnectedGuests filters those out.
+    private readonly List<RoomGuest> _approvedGuests = new List<RoomGuest>();
+    private readonly HashSet<string> _kickedKeys = new HashSet<string>();
 
     private void Awake()
     {
@@ -177,6 +184,8 @@ public class SessionNetworkManager : MonoBehaviour
             _maxPlayers = maxPlayers;
             _matchStarted = false;
             _recentApprovals.Clear();
+            _approvedGuests.Clear();
+            _kickedKeys.Clear();
             GameManager.MaxPlayersTarget = maxPlayers;
 
             NetworkManager.Singleton.NetworkConfig.ConnectionApproval = true;
@@ -262,6 +271,7 @@ public class SessionNetworkManager : MonoBehaviour
         JoinOutcome.Full            => "La sala se llenó justo antes. Probá con otra.",
         JoinOutcome.AlreadyStarted  => "Esa partida ya empezó. Probá con otra.",
         JoinOutcome.VersionMismatch => "Esa sala usa otra versión del juego. Actualizá la app.",
+        JoinOutcome.Kicked          => "El anfitrión te sacó de esa sala. Probá con otra.",
         JoinOutcome.NotFound        => "Esa sala ya no existe. Revisá el código.",
         JoinOutcome.Offline         => "Sin conexión a internet. Revisá tu Wi-Fi o datos.",
         _                           => "No se pudo entrar a la sala. Probá de nuevo.",
@@ -274,7 +284,8 @@ public class SessionNetworkManager : MonoBehaviour
         {
             await InitServicesAsync();
 
-            JoinAllocation allocation = await RelayService.Instance.JoinAllocationAsync(joinCode.Trim().ToUpperInvariant());
+            joinCode = joinCode.Trim().ToUpperInvariant();
+            JoinAllocation allocation = await RelayService.Instance.JoinAllocationAsync(joinCode);
             Debug.Log("[SNM] Relay join succeeded");
             LogEndpoints(allocation.ServerEndpoints);
 
@@ -292,7 +303,8 @@ public class SessionNetworkManager : MonoBehaviour
             // ConnectionApproval is part of NGO's config check: must equal the host's value.
             NetworkManager.Singleton.NetworkConfig.ConnectionApproval = true;
             NetworkManager.Singleton.ConnectionApprovalCallback = null;
-            NetworkManager.Singleton.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(RoomDirectory.NetVersion);
+            NetworkManager.Singleton.NetworkConfig.ConnectionData =
+                JoinRequest.Encode(AuthenticationService.Instance.PlayerId, joinCode, LocalPlayerName());
 
             _joining = true;
             SubscribeNetworkEvents();
@@ -352,6 +364,7 @@ public class SessionNetworkManager : MonoBehaviour
         ReasonFull    => JoinOutcome.Full,
         ReasonStarted => JoinOutcome.AlreadyStarted,
         ReasonVersion => JoinOutcome.VersionMismatch,
+        ReasonKicked  => JoinOutcome.Kicked,
         _             => JoinOutcome.ConnectionFailed,
     };
 
@@ -368,19 +381,24 @@ public class SessionNetworkManager : MonoBehaviour
                                    NetworkManager.ConnectionApprovalResponse response)
     {
         bool isHost = request.ClientNetworkId == NetworkManager.ServerClientId;
-        string rejection = isHost ? null : RejectionFor(request);
+        JoinRequest guest = JoinRequest.Decode(request.Payload);
+        string rejection = isHost ? null : RejectionFor(guest);
         response.CreatePlayerObject = false; // GameManager spawns every player itself
         response.Approved = rejection == null;
         response.Reason = rejection;
 
         if (rejection != null) Debug.Log($"[SNM] Guest rejected: {rejection}");
-        else if (!isHost) _recentApprovals[request.ClientNetworkId] = Time.frameCount;
+        else if (!isHost)
+        {
+            _recentApprovals[request.ClientNetworkId] = Time.frameCount;
+            _approvedGuests.Add(new RoomGuest(request.ClientNetworkId, guest.PlayerName, guest.RoomKey));
+        }
     }
 
-    private string RejectionFor(NetworkManager.ConnectionApprovalRequest request)
+    private string RejectionFor(JoinRequest guest)
     {
-        string version = request.Payload == null ? string.Empty : Encoding.UTF8.GetString(request.Payload);
-        if (version != RoomDirectory.NetVersion) return ReasonVersion;
+        if (guest.Version != RoomDirectory.NetVersion) return ReasonVersion;
+        if (_kickedKeys.Contains(guest.RoomKey)) return ReasonKicked;
         if (_matchStarted) return ReasonStarted;
 
         var connected = NetworkManager.Singleton.ConnectedClients;
@@ -389,6 +407,30 @@ public class SessionNetworkManager : MonoBehaviour
             if (Time.frameCount - approval.Value <= ApprovalGraceFrames && !connected.ContainsKey(approval.Key))
                 taken++;
         return taken >= _maxPlayers ? ReasonFull : null;
+    }
+
+    /// <summary>
+    /// Host only: takes a guest out of the waiting room and keeps them out of this room.
+    /// Does nothing once the match started. Only rooms for 3 or 4 ever get to use it: a room
+    /// for 2 starts the moment its only guest arrives.
+    /// </summary>
+    public void KickGuest(ulong clientId)
+    {
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer || _matchStarted) return;
+        int index = _approvedGuests.FindIndex(guest => guest.ClientId == clientId);
+        if (index < 0) return; // already left
+
+        // An empty key would lock out everyone who sends none, so it only kicks.
+        string key = _approvedGuests[index].RoomKey;
+        if (key.Length > 0) _kickedKeys.Add(key);
+        Debug.Log($"[SNM] Kicking guest {clientId}");
+        NetworkManager.Singleton.DisconnectClient(clientId, ReasonKicked); // HandleDisconnect updates the rest
+    }
+
+    private void NotifyGuestsChanged()
+    {
+        var connected = NetworkManager.Singleton.ConnectedClients;
+        OnGuestsChanged?.Invoke(_approvedGuests.FindAll(guest => connected.ContainsKey(guest.ClientId)));
     }
 
     private static string LocalPlayerName()
@@ -405,6 +447,7 @@ public class SessionNetworkManager : MonoBehaviour
         FindLobbyNetwork()?.SetPlayerCount(current);
         OnPlayerCountChanged?.Invoke(current, _maxPlayers);
         _listing?.SetPlayers(current);
+        NotifyGuestsChanged();
 
         if (current >= _maxPlayers)
         {
@@ -432,13 +475,16 @@ public class SessionNetworkManager : MonoBehaviour
             FindLobbyNetwork()?.SetPlayerCount(current);
             OnPlayerCountChanged?.Invoke(current, _maxPlayers);
             _listing?.SetPlayers(current);
+            _approvedGuests.RemoveAll(guest => guest.ClientId == clientId);
+            NotifyGuestsChanged();
         }
         else if (!_joining)
         {
-            // On a guest this callback only ever means "I lost the host". Don't compare
+            // On a guest this callback only ever means "I lost the host" (or was kicked). Don't compare
             // clientId with ServerClientId: NGO passes the guest's OWN id here, so that
             // check never matched and guests got stuck when the host left.
-            EndLostSession("El anfitrión se fue o se cortó la conexión.");
+            bool kicked = NetworkManager.Singleton != null && NetworkManager.Singleton.DisconnectReason == ReasonKicked;
+            EndLostSession(kicked ? MessageFor(JoinOutcome.Kicked) : "El anfitrión se fue o se cortó la conexión.");
         }
     }
 

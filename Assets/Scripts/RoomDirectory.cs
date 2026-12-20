@@ -35,7 +35,7 @@ public static class RoomDirectory
     // Bump whenever a change makes old and new builds unable to play together (RPCs,
     // NetworkVariables, scenes, rules). Rooms of other versions are filtered out of the
     // list, and the host rejects them on join by code too.
-    public const string NetVersion = "1";
+    public const string NetVersion = "2";
 
     private const string VersionKey = "v";
     private const string FreeSeatsKey = "free";

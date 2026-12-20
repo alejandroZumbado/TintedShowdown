@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using TMPro;
@@ -42,6 +43,8 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI waitStatusText;
     [SerializeField] private TextMeshProUGUI waitHintText;
     [SerializeField] private PaintSeats waitSeats;
+    // Host only, one per guest. 2 are enough: in the biggest room (4) the third guest starts the match.
+    [SerializeField] private Button[] kickButtons;
 
     [Header("Room list")]
     [SerializeField] private RoomBrowserUI roomBrowser;
@@ -75,6 +78,7 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private GameObject errorToastRoot;
     [SerializeField] private TextMeshProUGUI errorText;
 
+    private IReadOnlyList<RoomGuest> _guests = Array.Empty<RoomGuest>();
     private ActionPlayerManager localPlayer;
     private int selectedMaxPlayers = 2;
     private bool _createPublic = true;
@@ -111,6 +115,7 @@ public class LobbyUIManager : MonoBehaviour
         {
             ShowPanel(waitPanel);
             ShowRoomCode(code);
+            ShowGuests(Array.Empty<RoomGuest>());
             SetWaitHint(isPublic ? "Tu sala ya está abierta para todos" : "Sala privada: pasales el código a tus amigos");
             Debug.Log($"[LobbyUI] Room created, public={isPublic}");
         };
@@ -119,6 +124,7 @@ public class LobbyUIManager : MonoBehaviour
         {
             ShowPanel(waitPanel);
             ShowRoomCode(null); // only the host shares the code
+            ShowGuests(Array.Empty<RoomGuest>()); // ...and takes people out
             SetWaitHint("La partida empieza cuando se llene la sala");
             Debug.Log("[LobbyUI] Joined room, showing waitPanel");
         };
@@ -132,6 +138,7 @@ public class LobbyUIManager : MonoBehaviour
             UpdateWaitingRoom(cur, max);
         };
 
+        SessionNetworkManager.Instance.OnGuestsChanged += ShowGuests;
         SessionNetworkManager.Instance.OnSessionLost += OnSessionLost;
         SessionNetworkManager.Instance.OnError       += msg =>
         {
@@ -368,7 +375,8 @@ public class LobbyUIManager : MonoBehaviour
         // waitPanel the multiplayer flow already shows during that same window.
         ShowPanel(waitPanel);
         if (waitStatusText != null) waitStatusText.text = "Cargando partida...";
-        ShowRoomCode(null); // no code, seats or "waiting" hint in solo mode
+        ShowRoomCode(null); // no code, seats, guests or "waiting" hint in solo mode
+        ShowGuests(Array.Empty<RoomGuest>());
         SetWaitHint(string.Empty);
         if (waitSeats != null) waitSeats.Show(0, 0);
 
@@ -446,6 +454,24 @@ public class LobbyUIManager : MonoBehaviour
         bool hasCode = _joinCode.Length > 0;
         if (joinCodeDisplay != null) joinCodeDisplay.text = hasCode ? $"Código: {_joinCode}" : string.Empty;
         if (copyCodeButton != null) copyCodeButton.gameObject.SetActive(hasCode);
+    }
+
+    private void ShowGuests(IReadOnlyList<RoomGuest> guests)
+    {
+        _guests = guests;
+        if (kickButtons == null) return;
+        for (int i = 0; i < kickButtons.Length; i++)
+        {
+            bool used = i < guests.Count;
+            kickButtons[i].gameObject.SetActive(used);
+            if (used) kickButtons[i].GetComponentInChildren<TMP_Text>(true).text = $"Sacar a {guests[i].Name}";
+        }
+    }
+
+    // Called by the "Sacar a ..." buttons of the waiting room with their position.
+    public void OnKickGuestButton(int index)
+    {
+        if (index < _guests.Count) SessionNetworkManager.Instance.KickGuest(_guests[index].ClientId);
     }
 
     private void SetWaitHint(string hint)

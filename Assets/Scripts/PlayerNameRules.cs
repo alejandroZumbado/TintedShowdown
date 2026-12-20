@@ -17,11 +17,21 @@ public static class PlayerNameRules
     // No '<' or '>' on purpose: TextMeshPro would run them as rich-text tags.
     private const string AllowedPunctuation = "-_.!?'";
 
-    /// <summary>Cleaned name, or an empty string when nothing usable is left.</summary>
+    /// <summary>
+    /// Cleaned name, or an empty string when nothing usable is left. A name with a blocked word
+    /// becomes <see cref="Fallback"/>, on purpose without telling the player off.
+    /// </summary>
     public static string Clean(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return string.Empty;
 
+        string clean = KeepAllowed(raw);
+        // Both: dropping characters can hide a word ("$hit" -> "hit") or complete one ("pu#ta").
+        return BlockedNames.Contains(raw) || BlockedNames.Contains(clean) ? Fallback : clean;
+    }
+
+    private static string KeepAllowed(string raw)
+    {
         var result = new StringBuilder(MaxLength);
         int bytes = 0;
         foreach (char c in raw)
