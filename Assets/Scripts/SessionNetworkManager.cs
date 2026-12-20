@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading.Tasks;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -11,19 +12,44 @@ using Unity.Services.Relay.Models; // Allocation, JoinAllocation, RelayServerEnd
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+/// <summary>How an attempt to enter a room ended.</summary>
+public enum JoinOutcome { Joined, Full, AlreadyStarted, VersionMismatch, NotFound, ConnectionFailed, Offline }
+
 // Handles UGS login, Relay room creation/joining, and scene transition to game.
+// Public rooms are additionally posted in RoomDirectory; the connection itself is always Relay.
 // Persists across scenes (DontDestroyOnLoad).
 public class SessionNetworkManager : MonoBehaviour
 {
     public static SessionNetworkManager Instance { get; private set; }
 
-    public event Action<string> OnRoomCreated;
+    /// <summary>(join code, is public)</summary>
+    public event Action<string, bool> OnRoomCreated;
     public event Action OnJoinedRoom;
-    public event Action OnHostLeft;
+    /// <summary>The session ended without the local player asking for it; carries the text to show.</summary>
+    public event Action<string> OnSessionLost;
     public event Action<string> OnError;
     public event Action<int, int> OnPlayerCountChanged;
 
+    private const int QuickPlayRoomSize = 2; // room "jugar ya" creates when none is open: 2 starts the soonest
+    private const int QuickPlayMaxAttempts = 3;
+    private const float JoinTimeoutSeconds = 12f;
+    private const float ShutdownTimeoutSeconds = 3f;
+
+    // Sent by the host as NGO disconnect reasons. Protocol, not UI text: don't translate.
+    private const string ReasonFull = "ROOM_FULL";
+    private const string ReasonStarted = "ROOM_STARTED";
+    private const string ReasonVersion = "ROOM_VERSION";
+
     private int _maxPlayers;
+    private bool _matchStarted;
+    private bool _joining; // a failed join is reported by its JoinOutcome, not by OnSessionLost
+    private Task _initTask;
+    private RoomListing _listing; // null unless hosting a public room that is still open
+
+    // Frame in which each guest was approved. NGO adds approved guests a bit later, so two
+    // requests arriving together would otherwise both see the last seat as free.
+    private readonly Dictionary<ulong, int> _recentApprovals = new Dictionary<ulong, int>();
+    private const int ApprovalGraceFrames = 10;
 
     private void Awake()
     {
@@ -44,7 +70,17 @@ public class SessionNetworkManager : MonoBehaviour
         return false;
     }
 
+    private void OnApplicationQuit() => CloseListing(); // best effort; otherwise the room expires in ~30 s
+
+    // Shared task: the room list refresh and a button press can ask for sign-in at the same
+    // time, and UGS throws if a second sign-in starts while the first is running.
     private async Task InitServicesAsync()
+    {
+        if (_initTask == null || _initTask.IsFaulted || _initTask.IsCanceled) _initTask = SignInAsync();
+        await _initTask;
+    }
+
+    private static async Task SignInAsync()
     {
         if (UnityServices.State != ServicesInitializationState.Initialized)
             await UnityServices.InitializeAsync();
@@ -75,19 +111,25 @@ public class SessionNetworkManager : MonoBehaviour
             Debug.Log("[SNM] Solo relay allocation created.");
             LogEndpoints(allocation.ServerEndpoints);
 
+            await WaitForShutdownAsync();
             var transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
             if (transport == null) { OnError?.Invoke("UnityTransport no encontrado."); return; }
 
             transport.UseWebSockets = Application.platform == RuntimePlatform.WebGLPlayer;
             transport.SetRelayServerData(BuildHostRelayData(allocation));
 
+            // Nobody can join a solo match (its join code is never requested): no approval needed.
+            NetworkManager.Singleton.NetworkConfig.ConnectionApproval = false;
+            NetworkManager.Singleton.ConnectionApprovalCallback = null;
+            _maxPlayers = 1;
+
             GameManager.BotCountToSpawn = SoloBotCount;
             GameManager.MaxPlayersTarget = 1 + SoloBotCount;
 
             // Same disconnect handling as a real room — if Relay drops the host's own
-            // connection mid-game, HandleDisconnect still surfaces it via OnHostLeft
+            // connection mid-game, OnSessionLost still surfaces it
             // instead of leaving the player stuck with no feedback.
-            NetworkManager.Singleton.OnClientDisconnectCallback += HandleDisconnect;
+            SubscribeNetworkEvents();
 
             bool started = NetworkManager.Singleton.StartHost();
             Debug.Log($"[SNM] StartHost (solo) returned: {started}");
@@ -102,7 +144,8 @@ public class SessionNetworkManager : MonoBehaviour
         }
     }
 
-    public async Task CreateRoomAsync(int maxPlayers)
+    /// <summary>Creates a room and waits in it. Public rooms also show up in the room list.</summary>
+    public async Task CreateRoomAsync(int maxPlayers, bool isPublic)
     {
         if (!EnsureOnline()) return;
         try
@@ -113,11 +156,15 @@ public class SessionNetworkManager : MonoBehaviour
             // this same app run, so a real room never spawns leftover bots.
             GameManager.BotCountToSpawn = 0;
 
-            Allocation allocation = await RelayService.Instance.CreateAllocationAsync(maxPlayers - 1);
+            // One connection more than the guests that fit (maxPlayers - 1): whoever loses the
+            // race for the last seat still reaches the host and gets a clear "room full"
+            // answer from ApproveConnection, instead of a silent Relay timeout.
+            Allocation allocation = await RelayService.Instance.CreateAllocationAsync(maxPlayers);
             string joinCode = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
-            Debug.Log($"[SNM] Relay allocation created. JoinCode={joinCode}");
+            Debug.Log("[SNM] Relay allocation created.");
             LogEndpoints(allocation.ServerEndpoints);
 
+            await WaitForShutdownAsync();
             var transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
             if (transport == null) { OnError?.Invoke("UnityTransport no encontrado."); return; }
 
@@ -128,72 +175,241 @@ public class SessionNetworkManager : MonoBehaviour
             transport.SetRelayServerData(BuildHostRelayData(allocation));
 
             _maxPlayers = maxPlayers;
+            _matchStarted = false;
+            _recentApprovals.Clear();
             GameManager.MaxPlayersTarget = maxPlayers;
 
-            NetworkManager.Singleton.OnClientDisconnectCallback += HandleDisconnect;
-            NetworkManager.Singleton.OnClientConnectedCallback  += OnClientConnected;
+            NetworkManager.Singleton.NetworkConfig.ConnectionApproval = true;
+            NetworkManager.Singleton.ConnectionApprovalCallback = ApproveConnection;
+            SubscribeNetworkEvents();
 
             bool started = NetworkManager.Singleton.StartHost();
             Debug.Log($"[SNM] StartHost returned: {started}");
-            if (!started) { OnError?.Invoke("No se pudo iniciar el host."); return; }
+            if (!started) { Disconnect(); OnError?.Invoke("No se pudo iniciar el host."); return; }
 
             FindLobbyNetwork()?.Initialize(1, maxPlayers);
-            OnRoomCreated?.Invoke(joinCode);
+            if (isPublic)
+                _listing = new RoomListing(LocalPlayerName(), joinCode, 1, maxPlayers, OnListingFailed);
+            OnRoomCreated?.Invoke(joinCode, isPublic);
         }
         catch (Exception e)
         {
             // Full exception goes to the console for debugging — the player only needs
             // a short, friendly message, not a wall of stack-trace-looking text.
             Debug.LogError($"[SNM] CreateRoomAsync: {e}");
+            Disconnect(); // never leave a half-created host running behind the menu
             OnError?.Invoke("No se pudo crear la sala. Probá de nuevo.");
         }
     }
 
-    public async Task JoinRoomAsync(string joinCode)
+    private void OnListingFailed()
+        => OnError?.Invoke("Tu sala todavía no aparece en la lista. Podés compartir el código.");
+
+    /// <summary>Open public rooms. Throws when offline or when the service fails.</summary>
+    public async Task<List<RoomInfo>> FetchRoomsAsync()
+    {
+        if (Application.internetReachability == NetworkReachability.NotReachable)
+            throw new InvalidOperationException("No network");
+        await InitServicesAsync();
+        return await RoomDirectory.FetchOpenRoomsAsync();
+    }
+
+    /// <summary>"Jugar ya": enters the open room closest to starting, or creates a public one.</summary>
+    public async Task QuickPlayAsync()
     {
         if (!EnsureOnline()) return;
+
+        List<RoomInfo> rooms;
+        try
+        {
+            rooms = await FetchRoomsAsync();
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[SNM] QuickPlayAsync: {e}");
+            OnError?.Invoke("No se pudo buscar salas. Probá de nuevo.");
+            return;
+        }
+
+        // Rooms can fill up or close between the query and the join: just try the next one.
+        for (int i = 0; i < rooms.Count && i < QuickPlayMaxAttempts; i++)
+        {
+            JoinOutcome outcome = await TryJoinAsync(rooms[i].JoinCode);
+            if (outcome == JoinOutcome.Joined)
+            {
+                OnJoinedRoom?.Invoke();
+                return;
+            }
+            Debug.Log($"[SNM] Quick play: room {i + 1} failed with {outcome}");
+        }
+        await CreateRoomAsync(QuickPlayRoomSize, isPublic: true);
+    }
+
+    /// <summary>
+    /// Joins a room by its Relay code (typed by the player or taken from the room list).
+    /// Returns once really connected; failures are also reported through OnError.
+    /// </summary>
+    public async Task<JoinOutcome> JoinRoomAsync(string joinCode)
+    {
+        JoinOutcome outcome = await TryJoinAsync(joinCode);
+        if (outcome == JoinOutcome.Joined) OnJoinedRoom?.Invoke();
+        else OnError?.Invoke(MessageFor(outcome));
+        return outcome;
+    }
+
+    private static string MessageFor(JoinOutcome outcome) => outcome switch
+    {
+        JoinOutcome.Full            => "La sala se llenó justo antes. Probá con otra.",
+        JoinOutcome.AlreadyStarted  => "Esa partida ya empezó. Probá con otra.",
+        JoinOutcome.VersionMismatch => "Esa sala usa otra versión del juego. Actualizá la app.",
+        JoinOutcome.NotFound        => "Esa sala ya no existe. Revisá el código.",
+        JoinOutcome.Offline         => "Sin conexión a internet. Revisá tu Wi-Fi o datos.",
+        _                           => "No se pudo entrar a la sala. Probá de nuevo.",
+    };
+
+    private async Task<JoinOutcome> TryJoinAsync(string joinCode)
+    {
+        if (Application.internetReachability == NetworkReachability.NotReachable) return JoinOutcome.Offline;
         try
         {
             await InitServicesAsync();
 
-            JoinAllocation allocation = await RelayService.Instance.JoinAllocationAsync(joinCode.Trim().ToUpper());
-            Debug.Log($"[SNM] Relay join succeeded for code={joinCode}");
+            JoinAllocation allocation = await RelayService.Instance.JoinAllocationAsync(joinCode.Trim().ToUpperInvariant());
+            Debug.Log("[SNM] Relay join succeeded");
             LogEndpoints(allocation.ServerEndpoints);
 
+            await WaitForShutdownAsync(); // a previous failed attempt may still be closing
             var transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
-            if (transport == null) { OnError?.Invoke("UnityTransport no encontrado."); return; }
+            if (transport == null)
+            {
+                Debug.LogError("[SNM] UnityTransport missing");
+                return JoinOutcome.ConnectionFailed;
+            }
 
             transport.UseWebSockets = Application.platform == RuntimePlatform.WebGLPlayer;
             transport.SetRelayServerData(BuildClientRelayData(allocation));
 
-            NetworkManager.Singleton.OnClientDisconnectCallback += HandleDisconnect;
-            NetworkManager.Singleton.OnClientConnectedCallback  += OnClientConnected;
+            // ConnectionApproval is part of NGO's config check: must equal the host's value.
+            NetworkManager.Singleton.NetworkConfig.ConnectionApproval = true;
+            NetworkManager.Singleton.ConnectionApprovalCallback = null;
+            NetworkManager.Singleton.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(RoomDirectory.NetVersion);
 
+            _joining = true;
+            SubscribeNetworkEvents();
             bool started = NetworkManager.Singleton.StartClient();
             Debug.Log($"[SNM] StartClient returned: {started}");
-            if (!started) { OnError?.Invoke("No se pudo iniciar el cliente."); return; }
 
-            OnJoinedRoom?.Invoke();
+            JoinOutcome outcome = started ? await WaitForConnectionAsync() : JoinOutcome.ConnectionFailed;
+            if (outcome != JoinOutcome.Joined) Disconnect();
+            return outcome;
+        }
+        catch (RelayServiceException e)
+        {
+            Debug.LogWarning($"[SNM] TryJoinAsync relay error ({e.Reason}): {e.Message}");
+            return IsUnknownCode(e.Reason) ? JoinOutcome.NotFound : JoinOutcome.ConnectionFailed;
         }
         catch (Exception e)
         {
-            Debug.LogError($"[SNM] JoinRoomAsync: {e}");
-            OnError?.Invoke("Sala no encontrada o llena. Revisá el código.");
+            Debug.LogError($"[SNM] TryJoinAsync: {e}");
+            Disconnect();
+            return JoinOutcome.ConnectionFailed;
+        }
+        finally
+        {
+            _joining = false;
         }
     }
+
+    private static bool IsUnknownCode(RelayExceptionReason reason)
+        => reason == RelayExceptionReason.JoinCodeNotFound
+           || reason == RelayExceptionReason.AllocationNotFound
+           || reason == RelayExceptionReason.EntityNotFound
+           || reason == RelayExceptionReason.InvalidRequest // badly typed code
+           || reason == RelayExceptionReason.InvalidArgument;
+
+    // Polled per frame instead of completed from the NGO callbacks, so nothing here runs
+    // (and possibly shuts the network down) in the middle of NGO's own event handling.
+    private async Task<JoinOutcome> WaitForConnectionAsync()
+    {
+        NetworkManager network = NetworkManager.Singleton;
+        float deadline = Time.realtimeSinceStartup + JoinTimeoutSeconds;
+        while (Time.realtimeSinceStartup < deadline)
+        {
+            if (network.IsConnectedClient) return JoinOutcome.Joined;
+            if (!network.IsListening || network.ShutdownInProgress)
+            {
+                Debug.LogWarning($"[SNM] Join rejected: {network.DisconnectReason}");
+                return OutcomeFromReason(network.DisconnectReason);
+            }
+            await Awaitable.NextFrameAsync(Application.exitCancellationToken);
+        }
+        Debug.LogWarning("[SNM] Join timed out");
+        return JoinOutcome.ConnectionFailed;
+    }
+
+    private static JoinOutcome OutcomeFromReason(string reason) => reason switch
+    {
+        ReasonFull    => JoinOutcome.Full,
+        ReasonStarted => JoinOutcome.AlreadyStarted,
+        ReasonVersion => JoinOutcome.VersionMismatch,
+        _             => JoinOutcome.ConnectionFailed,
+    };
+
+    // NGO finishes shutting down on a later frame; starting again before that fails.
+    private static async Task WaitForShutdownAsync()
+    {
+        float deadline = Time.realtimeSinceStartup + ShutdownTimeoutSeconds;
+        while (NetworkManager.Singleton.ShutdownInProgress && Time.realtimeSinceStartup < deadline)
+            await Awaitable.NextFrameAsync(Application.exitCancellationToken);
+    }
+
+    // Host side: the only gate into a room, whether the guest used the list or the code.
+    private void ApproveConnection(NetworkManager.ConnectionApprovalRequest request,
+                                   NetworkManager.ConnectionApprovalResponse response)
+    {
+        bool isHost = request.ClientNetworkId == NetworkManager.ServerClientId;
+        string rejection = isHost ? null : RejectionFor(request);
+        response.CreatePlayerObject = false; // GameManager spawns every player itself
+        response.Approved = rejection == null;
+        response.Reason = rejection;
+
+        if (rejection != null) Debug.Log($"[SNM] Guest rejected: {rejection}");
+        else if (!isHost) _recentApprovals[request.ClientNetworkId] = Time.frameCount;
+    }
+
+    private string RejectionFor(NetworkManager.ConnectionApprovalRequest request)
+    {
+        string version = request.Payload == null ? string.Empty : Encoding.UTF8.GetString(request.Payload);
+        if (version != RoomDirectory.NetVersion) return ReasonVersion;
+        if (_matchStarted) return ReasonStarted;
+
+        var connected = NetworkManager.Singleton.ConnectedClients;
+        int taken = connected.Count;
+        foreach (var approval in _recentApprovals)
+            if (Time.frameCount - approval.Value <= ApprovalGraceFrames && !connected.ContainsKey(approval.Key))
+                taken++;
+        return taken >= _maxPlayers ? ReasonFull : null;
+    }
+
+    private static string LocalPlayerName()
+        => PlayerNameRules.CleanOrFallback(PlayerPrefs.GetString("PlayerName", ""));
 
     private void OnClientConnected(ulong clientId)
     {
         Debug.Log($"[SNM] OnClientConnected clientId={clientId} IsServer={NetworkManager.Singleton.IsServer} count={NetworkManager.Singleton.ConnectedClients.Count}");
 
         if (!NetworkManager.Singleton.IsServer) return;
+        if (_maxPlayers <= 1) return; // solo: CreateSoloRoomAsync loads the Arena itself
 
         int current = NetworkManager.Singleton.ConnectedClients.Count;
         FindLobbyNetwork()?.SetPlayerCount(current);
         OnPlayerCountChanged?.Invoke(current, _maxPlayers);
+        _listing?.SetPlayers(current);
 
         if (current >= _maxPlayers)
         {
+            _matchStarted = true; // from here on ApproveConnection turns everyone away
+            CloseListing();
             NetworkManager.Singleton.OnClientConnectedCallback -= OnClientConnected;
             LoadGameScene();
         }
@@ -215,22 +431,61 @@ public class SessionNetworkManager : MonoBehaviour
             int current = NetworkManager.Singleton.ConnectedClients.Count;
             FindLobbyNetwork()?.SetPlayerCount(current);
             OnPlayerCountChanged?.Invoke(current, _maxPlayers);
+            _listing?.SetPlayers(current);
         }
-        else if (clientId == NetworkManager.ServerClientId)
+        else if (!_joining)
         {
-            Disconnect();
-            OnHostLeft?.Invoke();
+            // On a guest this callback only ever means "I lost the host". Don't compare
+            // clientId with ServerClientId: NGO passes the guest's OWN id here, so that
+            // check never matched and guests got stuck when the host left.
+            EndLostSession("El anfitrión se fue o se cortó la conexión.");
         }
+    }
+
+    // Relay dropped us (e.g. the phone slept in the waiting room). NGO shuts itself down
+    // right after this; without it a host stayed in a dead room that was still listed.
+    private void HandleTransportFailure()
+    {
+        Debug.LogWarning("[SNM] Transport failure");
+        if (!_joining) EndLostSession("Se perdió la conexión.");
+    }
+
+    private void EndLostSession(string message)
+    {
+        Disconnect();
+        OnSessionLost?.Invoke(message);
     }
 
     public void Disconnect()
     {
+        CloseListing();
         if (NetworkManager.Singleton == null) return;
-        NetworkManager.Singleton.OnClientDisconnectCallback -= HandleDisconnect;
-        NetworkManager.Singleton.OnClientConnectedCallback  -= OnClientConnected;
+        UnsubscribeNetworkEvents();
         if (NetworkManager.Singleton.IsListening)
             NetworkManager.Singleton.Shutdown();
         Debug.Log("[SNM] Disconnected");
+    }
+
+    private void CloseListing()
+    {
+        _listing?.Close();
+        _listing = null;
+    }
+
+    // Unsubscribes first so a session that ended abruptly can't leave duplicate handlers.
+    private void SubscribeNetworkEvents()
+    {
+        UnsubscribeNetworkEvents();
+        NetworkManager.Singleton.OnClientDisconnectCallback += HandleDisconnect;
+        NetworkManager.Singleton.OnClientConnectedCallback  += OnClientConnected;
+        NetworkManager.Singleton.OnTransportFailure         += HandleTransportFailure;
+    }
+
+    private void UnsubscribeNetworkEvents()
+    {
+        NetworkManager.Singleton.OnClientDisconnectCallback -= HandleDisconnect;
+        NetworkManager.Singleton.OnClientConnectedCallback  -= OnClientConnected;
+        NetworkManager.Singleton.OnTransportFailure         -= HandleTransportFailure;
     }
 
     // ─── Relay protocol selection ─────────────────────────────────────────────

@@ -181,10 +181,9 @@ public class ActionPlayerManager : NetworkBehaviour
             {
                 // The name UI in GameMenu guarantees this is set before a match can start —
                 // PlayerPrefs.GetString fallback only matters if something skipped that flow.
-                // FixedString32Bytes only holds ~28 UTF-8 bytes; clamp defensively since
-                // accented characters take 2 bytes each and would otherwise throw.
-                string savedName = PlayerPrefs.GetString("PlayerName", "Jugador");
-                if (savedName.Length > 16) savedName = savedName.Substring(0, 16);
+                // Cleaned again here: names saved by older versions skipped PlayerNameRules,
+                // and FixedString32Bytes throws when the name takes too many UTF-8 bytes.
+                string savedName = PlayerNameRules.CleanOrFallback(PlayerPrefs.GetString("PlayerName", ""));
                 playerName.Value = new FixedString32Bytes(savedName);
 
                 // FindFirstObjectByType is MPPM-safe (scoped per virtual player)

@@ -63,29 +63,48 @@ No test framework is set up in `Assets/` (no `asmdef`, no `Tests/` folder).
 | `com.unity.services.core` 1.18.0 | UGS base |
 | `com.unity.multiplayer.playmode` 2.0.2 | MPPM (virtual players for local multi-client testing) |
 
-Architecture: **1 Host + up to 3 Clients**. Host is always player 1. No dedicated server, no matchmaking. Players join via a **6-char join code** (like Among Us).
+Architecture: **1 Host + up to 3 Clients**. Host is always player 1. No dedicated server, no matchmaking. Players join from a **public room list** (Unity Lobby, used only as a notice board), with "¡Jugar ya!", or via a **6-char join code**. The connection itself is always plain Relay.
 
 ## Scene Flow
 
 ```
 GameMenu.unity  →  (all players joined)  →  server loads Arena.unity
   LobbyUIManager panels:                      GameManager.OnNetworkSpawn
-  menu → create / join → wait room            spawns one Player per client
+  menu → rooms → create / wait room            spawns one Player per client
 ```
 
 ## Scripts (`Assets/Scripts/`)
 
 ### `SessionNetworkManager.cs` (MonoBehaviour, DontDestroyOnLoad)
-- `CreateRoomAsync(int maxPlayers)` → UGS login + Relay alloc + `StartHost()`
+- `CreateRoomAsync(int maxPlayers, bool isPublic)` → UGS login + Relay alloc + `StartHost()`; public
+  rooms also get a `RoomListing`. The allocation has 1 spare connection so a guest who loses the race
+  for the last seat gets a clear "full" answer from `ApproveConnection` instead of a timeout.
+- `ApproveConnection` (host) is the only gate into a room: rejects wrong `RoomDirectory.NetVersion`,
+  full rooms and started matches, with a reason the guest maps to a `JoinOutcome`.
+- `QuickPlayAsync()` → joins the open room closest to starting (3 tries) or creates a public one for 2.
 - `CreateSoloRoomAsync()` → same Relay/host path as `CreateRoomAsync`, but for exactly 1
   real player (the host) + 3 bots — sets `GameManager.BotCountToSpawn`/`MaxPlayersTarget`
   before `StartHost()`, then skips the wait-room and calls `LoadGameScene()` immediately
   (no other real client to wait for). Resets `GameManager.BotCountToSpawn = 0` on every
   `CreateRoomAsync` call so a prior solo session never leaks bots into a real room.
-- `JoinRoomAsync(string code)` → UGS login + Relay join + `StartClient()`
+- `JoinRoomAsync(string code)` → UGS login + Relay join + `StartClient()`, returns once really connected
 - `LoadGameScene()` → `NetworkManager.SceneManager.LoadScene("Arena", Single)` (server only)
-- Fires events: `OnRoomCreated(code)`, `OnJoinedRoom`, `OnHostLeft`, `OnError(msg)`
+- Fires events: `OnRoomCreated(code, isPublic)`, `OnJoinedRoom`, `OnSessionLost(msg)`, `OnError(msg)`
 - WebGL protocol: `"wss"` instead of `"dtls"` — handled automatically via `Application.platform`
+
+### `RoomDirectory.cs` / `RoomListing.cs` (plain C#) — public room list
+- `RoomDirectory`: queries/creates Unity Lobby entries (host name, Relay code, free seats, version).
+  **Bump `NetVersion` whenever old and new builds can't play together** (RPCs, NetworkVariables, rules).
+- `RoomListing`: keeps one hosted room posted (create, seat updates, 15 s heartbeat, delete) from a
+  single loop. Private and solo rooms never create one, so they can't appear in the list.
+
+### `PlayerNameRules.cs` (static)
+- The only place that decides what a name may contain (16 chars, 29 UTF-8 bytes, no rich-text tags).
+  Clean names when saved AND when received from another client.
+
+### `UI/RoomBrowserUI.cs`, `UI/RoomCard.cs`, `UI/PaintSeats.cs`
+- Room list on `RoomsPanel` (auto-refresh 5 s), one card per room, painted seats for "players X/Y".
+  Built, wired and laid out by `Editor/RoomsScreenSetup.cs` (called from Setup All).
 
 ### `ActionPlayerManager.cs` (NetworkBehaviour)
 - `NetworkVariable<int> bodyColor` — Owner write
@@ -165,7 +184,7 @@ GameMenu.unity  →  (all players joined)  →  server loads Arena.unity
   `ShowGamePanel()` also re-enables Arena's own Canvas (color buttons + timer), which
   `TintedShowdownSetup.EnsureCanvasInScene` now leaves disabled by default — otherwise it
   sat visible/clickable behind the lobby panels during the scene-load + countdown window.
-- Panels: `menuPanel`, `createPanel`, `waitPanel`, `winPanel`, `namePanel`, `historyPanel`
+- Panels: `menuPanel`, `roomsPanel`, `createPanel`, `waitPanel`, `winPanel`, `namePanel`, `historyPanel`
 
 ### `LobbyNetwork.cs` (NetworkBehaviour, scene-placed in `GameMenu.unity`)
 - `NetworkVariable<int> PlayerCount` / `MaxPlayers` — server write, synced lobby headcount

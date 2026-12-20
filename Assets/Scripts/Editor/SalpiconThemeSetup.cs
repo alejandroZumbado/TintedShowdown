@@ -31,18 +31,19 @@ public static class SalpiconThemeSetup
     };
 
     private static readonly string[] LobbyPanelNames =
-        { "MenuPanel", "CreatePanel", "WaitPanel", "WinPanel", "NamePanel", "HistoryPanel" };
+        { "MenuPanel", "RoomsPanel", "CreatePanel", "WaitPanel", "WinPanel", "NamePanel", "HistoryPanel" };
 
     // Button fill per GameObject name. Anything not listed gets the neutral white look.
-    // Blue = main/online action, yellow = solo, green = join (the 4 game colors as accents).
+    // Blue = main/online action, yellow = solo, green = play right now (the 4 game colors as accents).
     private static readonly Dictionary<string, Color32> ButtonColors = new()
     {
+        { "BtnOnline",      SalpiconTheme.Blue },
         { "BtnShowCreate",  SalpiconTheme.Blue },
         { "BtnCreate",      SalpiconTheme.Blue },
         { "BtnConfirmName", SalpiconTheme.Blue },
         { "BtnPlayAgain",   SalpiconTheme.Blue },
         { "BtnPlaySolo",    SalpiconTheme.Yellow },
-        { "BtnJoinConfirm", SalpiconTheme.Green },
+        { "BtnQuickPlay",   SalpiconTheme.Green },
     };
 
     // ─── Assets ───────────────────────────────────────────────────────────────
@@ -190,7 +191,8 @@ public static class SalpiconThemeSetup
         }
     }
 
-    // Mockup layout: logo, then [Crear sala | Jugar solo], then [código | Entrar | Historial].
+    // Layout: logo, then [Jugar online | Jugar solo], then [Historial]. Creating a room and the
+    // join code live in RoomsPanel (RoomsScreenSetup moves those controls there).
     // Existing buttons are re-parented into rows (their OnClick wiring travels with them).
     private static void EnsureMenuLayout(Transform menuPanel)
     {
@@ -218,14 +220,12 @@ public static class SalpiconThemeSetup
         logoImage.raycastTarget  = false;
         ((RectTransform)logo).sizeDelta = new Vector2(1000, 310);
 
-        var rowMain = EnsureRow(content, "RowMain", 1, new Vector2(1040, 112));
-        MoveInto(menuPanel, "BtnShowCreate", rowMain, new Vector2(500, 112));
-        MoveInto(menuPanel, "BtnPlaySolo",   rowMain, new Vector2(500, 112));
+        var rowMain = EnsureRow(content, "RowMain", 1, new Vector2(1040, 140));
+        MoveInto(menuPanel, "BtnOnline",   rowMain, new Vector2(500, 140));
+        MoveInto(menuPanel, "BtnPlaySolo", rowMain, new Vector2(500, 140));
 
-        var rowJoin = EnsureRow(content, "RowJoin", 2, new Vector2(1040, 96));
-        MoveInto(menuPanel, "JoinCodeInput",  rowJoin, new Vector2(440, 96));
-        MoveInto(menuPanel, "BtnJoinConfirm", rowJoin, new Vector2(260, 96));
-        MoveInto(menuPanel, "BtnHistory",     rowJoin, new Vector2(280, 96));
+        var rowJoin = EnsureRow(content, "RowJoin", 2, new Vector2(1040, 110));
+        MoveInto(menuPanel, "BtnHistory", rowJoin, new Vector2(360, 110));
 
         // "Historial de Partidas" doesn't fit the shorter button; the panel title keeps the full name.
         var historyLabel = rowJoin.Find("BtnHistory")?.GetComponentInChildren<TMP_Text>(true);
@@ -344,7 +344,7 @@ public static class SalpiconThemeSetup
         PlaceCentered(child, pos, size);
     }
 
-    private static void PlaceCentered(Transform t, Vector2 pos, Vector2 size)
+    internal static void PlaceCentered(Transform t, Vector2 pos, Vector2 size)
     {
         var rt = (RectTransform)t;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
@@ -592,7 +592,7 @@ public static class SalpiconThemeSetup
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
-    private static Transform FindOrCreateChild(Transform parent, string name)
+    internal static Transform FindOrCreateChild(Transform parent, string name)
     {
         var child = parent.Find(name);
         if (child != null) return child;
@@ -601,7 +601,7 @@ public static class SalpiconThemeSetup
         return go.transform;
     }
 
-    private static void Stretch(RectTransform rt)
+    internal static void Stretch(RectTransform rt)
     {
         rt.anchorMin = Vector2.zero;
         rt.anchorMax = Vector2.one;
@@ -615,7 +615,7 @@ public static class SalpiconThemeSetup
         return false;
     }
 
-    private static T EnsureComponent<T>(this GameObject go) where T : Component
+    internal static T EnsureComponent<T>(this GameObject go) where T : Component
     {
         var existing = go.GetComponent<T>();
         return existing == null ? go.AddComponent<T>() : existing; // explicit == : Unity fake-null

@@ -1,13 +1,14 @@
 using System;
 using System.Collections;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Controls all UI panels: main menu, create room, waiting room, game, and win screen.
+// Controls all UI panels: main menu, room list, create room, waiting room, game, and win screen.
 // Bridges Canvas buttons to the local player's ActionPlayerManager.
 public class LobbyUIManager : MonoBehaviour
 {
@@ -23,6 +24,7 @@ public class LobbyUIManager : MonoBehaviour
 
     [Header("Panels — assign all in Inspector")]
     [SerializeField] private GameObject menuPanel;
+    [SerializeField] private GameObject roomsPanel;
     [SerializeField] private GameObject createPanel;
     [SerializeField] private GameObject waitPanel;
     [SerializeField] private GameObject winPanel;
@@ -38,10 +40,19 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI joinCodeDisplay;
     [SerializeField] private Button copyCodeButton;
     [SerializeField] private TextMeshProUGUI waitStatusText;
+    [SerializeField] private TextMeshProUGUI waitHintText;
+    [SerializeField] private PaintSeats waitSeats;
+
+    [Header("Room list")]
+    [SerializeField] private RoomBrowserUI roomBrowser;
+    [SerializeField] private Button quickPlayButton;
 
     [Header("Create Room — player count selector (index 0→2 players, 1→3, 2→4)")]
     [SerializeField] private Button[] maxPlayerButtons;
     [SerializeField] private Button createRoomButton;
+    [SerializeField] private Button publicRoomButton;
+    [SerializeField] private Button privateRoomButton;
+    [SerializeField] private TextMeshProUGUI roomVisibilityHint;
 
     [Header("Solo vs Bots")]
     [SerializeField] private Button playSoloButton;
@@ -66,6 +77,8 @@ public class LobbyUIManager : MonoBehaviour
 
     private ActionPlayerManager localPlayer;
     private int selectedMaxPlayers = 2;
+    private bool _createPublic = true;
+    private bool _busy; // an online request is running: ignore other buttons and "back"
     private string _joinCode = string.Empty;
     private Coroutine _errorHideCoroutine;
     private bool _lastMatchWasSolo;
@@ -94,20 +107,23 @@ public class LobbyUIManager : MonoBehaviour
             return;
         }
 
-        SessionNetworkManager.Instance.OnRoomCreated += code =>
+        SessionNetworkManager.Instance.OnRoomCreated += (code, isPublic) =>
         {
-            _joinCode = code;
-            joinCodeDisplay.text = $"Contraseña: {code}";
-            if (copyCodeButton != null) copyCodeButton.gameObject.SetActive(true);
             ShowPanel(waitPanel);
-            Debug.Log($"[LobbyUI] Room created, code={code}");
+            ShowRoomCode(code);
+            SetWaitHint(isPublic ? "Tu sala ya está abierta para todos" : "Sala privada: pasales el código a tus amigos");
+            Debug.Log($"[LobbyUI] Room created, public={isPublic}");
         };
 
         SessionNetworkManager.Instance.OnJoinedRoom += () =>
         {
             ShowPanel(waitPanel);
+            ShowRoomCode(null); // only the host shares the code
+            SetWaitHint("La partida empieza cuando se llene la sala");
             Debug.Log("[LobbyUI] Joined room, showing waitPanel");
         };
+
+        if (roomBrowser != null) roomBrowser.OnRoomPicked += OnRoomPicked;
 
         // Backup: host also receives player count via this event when OnClientConnected fires
         SessionNetworkManager.Instance.OnPlayerCountChanged += (cur, max) =>
@@ -116,8 +132,8 @@ public class LobbyUIManager : MonoBehaviour
             UpdateWaitingRoom(cur, max);
         };
 
-        SessionNetworkManager.Instance.OnHostLeft  += OnHostLeft;
-        SessionNetworkManager.Instance.OnError     += msg =>
+        SessionNetworkManager.Instance.OnSessionLost += OnSessionLost;
+        SessionNetworkManager.Instance.OnError       += msg =>
         {
             Debug.LogError($"[LobbyUI] Error: {msg}");
             ShowError(msg);
@@ -138,7 +154,11 @@ public class LobbyUIManager : MonoBehaviour
     {
         if (PrivacyConsentDialog.HandleBack()) return; // it covers the panels below
 
-        if (createPanel.activeSelf || (historyPanel != null && historyPanel.activeSelf))
+        if (_busy) return; // leaving mid-request would drop the player into a room from another screen
+
+        if (createPanel.activeSelf)
+            ShowRoomsPanel();
+        else if (IsOpen(roomsPanel) || IsOpen(historyPanel))
             ShowPanel(menuPanel);
         else if (waitPanel.activeSelf || winPanel.activeSelf)
             OnBackToMenu(); // leaves the room/match, same as the on-screen "back" button
@@ -149,6 +169,8 @@ public class LobbyUIManager : MonoBehaviour
         // else: mid-match (no lobby panel open) — ignored on purpose, an accidental back
         // press must not throw the player out of a running online match.
     }
+
+    private static bool IsOpen(GameObject panel) => panel != null && panel.activeSelf;
 
     private static void QuitOnAndroid()
     {
@@ -212,25 +234,32 @@ public class LobbyUIManager : MonoBehaviour
         }
     }
 
+    /// <summary>Main online screen: open rooms, "jugar ya", create, and join by code.</summary>
+    public void ShowRoomsPanel()
+    {
+        if (_busy) return;
+        ShowPanel(roomsPanel);
+    }
+
     public void ShowCreatePanel()
     {
+        if (_busy) return;
         ShowPanel(createPanel);
         UpdateMaxPlayersHighlight(); // reflect the default (2) the first time the panel opens
+        UpdateVisibilityHighlight();
     }
 
     // Called by the name panel's "Confirmar" button — only shown once, when
     // PlayerPrefs has no saved name yet.
     public void OnConfirmNameButton()
     {
-        string name = nameInput != null ? nameInput.text.Trim() : string.Empty;
-        if (string.IsNullOrWhiteSpace(name))
+        // Cleaned here so the saved name is exactly the one other players will see.
+        string name = PlayerNameRules.Clean(nameInput != null ? nameInput.text : string.Empty);
+        if (name.Length == 0)
         {
-            ShowError("Ingresa un nombre.");
+            ShowError("Ingresa un nombre con letras o números.");
             return;
         }
-        // Must match the clamp in ActionPlayerManager (FixedString32Bytes only holds
-        // ~28 UTF-8 bytes) so the saved name and the one actually shown in-game match.
-        if (name.Length > 16) name = name.Substring(0, 16);
         PlayerPrefs.SetString(PlayerNameKey, name);
         PlayerPrefs.Save();
         ShowPanel(menuPanel);
@@ -243,11 +272,11 @@ public class LobbyUIManager : MonoBehaviour
         UpdateMaxPlayersHighlight();
     }
 
-    // Colors of the 2/3/4-player buttons — default matches the neutral button fill set by
+    // Colors of the option buttons (2/3/4 players, public/private) — default matches the neutral button fill set by
     // SalpiconThemeSetup, Selected is the theme yellow so the current pick reads clearly at
     // any scale (an Outline effect was tried first but was too subtle to notice).
-    private static readonly Color32 MaxPlayersDefaultColor  = SalpiconTheme.White;
-    private static readonly Color32 MaxPlayersSelectedColor = SalpiconTheme.Yellow;
+    private static readonly Color32 OptionDefaultColor  = SalpiconTheme.White;
+    private static readonly Color32 OptionSelectedColor = SalpiconTheme.Yellow;
 
     // Highlights the currently-selected player-count button — buttons are ordered 2/3/4
     // players, matching maxPlayerButtons[0..2].
@@ -257,34 +286,78 @@ public class LobbyUIManager : MonoBehaviour
         for (int i = 0; i < maxPlayerButtons.Length; i++)
         {
             int count = i + 2;
-            var image = maxPlayerButtons[i] != null ? maxPlayerButtons[i].GetComponent<Image>() : null;
-            if (image != null) image.color = count == selectedMaxPlayers ? MaxPlayersSelectedColor : MaxPlayersDefaultColor;
+            SetSelected(maxPlayerButtons[i], count == selectedMaxPlayers);
         }
     }
 
-    public async void OnCreateRoomButton()
+    private static void SetSelected(Button button, bool selected)
     {
-        Debug.Log($"[LobbyUI] OnCreateRoomButton selectedMaxPlayers={selectedMaxPlayers}");
-        string original = BeginLoading(createRoomButton, "Conectando...");
+        var image = button != null ? button.GetComponent<Image>() : null;
+        if (image != null) image.color = selected ? OptionSelectedColor : OptionDefaultColor;
+    }
+
+    // Called by the "Pública" (1) / "Privada" (0) buttons. int because UnityEvents wired
+    // from the editor setup only support a single int argument.
+    public void SelectRoomVisibility(int isPublic)
+    {
+        _createPublic = isPublic != 0;
+        UpdateVisibilityHighlight();
+    }
+
+    private void UpdateVisibilityHighlight()
+    {
+        SetSelected(publicRoomButton, _createPublic);
+        SetSelected(privateRoomButton, !_createPublic);
+        if (roomVisibilityHint != null)
+            roomVisibilityHint.text = _createPublic ? "Aparece en la lista y entra cualquiera"
+                                                    : "No aparece en la lista: se entra con código";
+    }
+
+    public async void OnCreateRoomButton()
+        => await RunOnlineAsync(createRoomButton, "Creando...",
+                                () => SessionNetworkManager.Instance.CreateRoomAsync(selectedMaxPlayers, _createPublic));
+
+    /// <summary>"¡Jugar ya!": joins any open room, or opens a public one if there is none.</summary>
+    public async void OnQuickPlayButton()
+        => await RunOnlineAsync(quickPlayButton, "Buscando...", () => SessionNetworkManager.Instance.QuickPlayAsync());
+
+    private async void OnRoomPicked(RoomInfo room)
+        => await RunOnlineAsync(quickPlayButton, "Entrando...", () => SessionNetworkManager.Instance.JoinRoomAsync(room.JoinCode));
+
+    // Shared wrapper for every online request: one at a time, with a loading label on
+    // `button` and the room list frozen meanwhile. SessionNetworkManager reports its own
+    // failures through OnError; the catch only covers what slips through.
+    private async Task RunOnlineAsync(Button button, string loadingText, Func<Task> request)
+    {
+        if (_busy) return;
+        _busy = true;
+        if (roomBrowser != null) roomBrowser.Paused = true;
+        string original = BeginLoading(button, loadingText);
         try
         {
-            await SessionNetworkManager.Instance.CreateRoomAsync(selectedMaxPlayers);
+            await request();
         }
         catch (Exception e)
         {
-            // SessionNetworkManager already catches and reports its own failures via
-            // OnError — reaching here means something unexpected slipped through.
-            Debug.LogError($"[LobbyUI] OnCreateRoomButton: {e}");
-            ShowError("No se pudo crear la sala. Probá de nuevo.");
+            Debug.LogError($"[LobbyUI] Online request failed: {e}");
+            ShowError("No se pudo conectar. Probá de nuevo.");
         }
         finally
         {
-            EndLoading(createRoomButton, original);
+            _busy = false;
+            EndLoading(button, original);
+            if (roomBrowser != null)
+            {
+                roomBrowser.Paused = false;
+                roomBrowser.RequestRefresh(); // after a failed join the list is outdated
+            }
         }
     }
 
     public async void OnPlaySoloButton()
     {
+        if (_busy) return;
+        _busy = true;
         Debug.Log("[LobbyUI] OnPlaySoloButton");
         string original = BeginLoading(playSoloButton, "Conectando...");
 
@@ -295,8 +368,9 @@ public class LobbyUIManager : MonoBehaviour
         // waitPanel the multiplayer flow already shows during that same window.
         ShowPanel(waitPanel);
         if (waitStatusText != null) waitStatusText.text = "Cargando partida...";
-        if (joinCodeDisplay != null) joinCodeDisplay.text = string.Empty; // no code to show in solo mode
-        if (copyCodeButton != null) copyCodeButton.gameObject.SetActive(false);
+        ShowRoomCode(null); // no code, seats or "waiting" hint in solo mode
+        SetWaitHint(string.Empty);
+        if (waitSeats != null) waitSeats.Show(0, 0);
 
         try
         {
@@ -309,6 +383,7 @@ public class LobbyUIManager : MonoBehaviour
         }
         finally
         {
+            _busy = false;
             EndLoading(playSoloButton, original);
             // CreateSoloRoomAsync reports failures via OnError and returns without a
             // running host — without this, the player was stuck on "Cargando partida...".
@@ -326,20 +401,7 @@ public class LobbyUIManager : MonoBehaviour
             ShowError("Ingresa un código de sala.");
             return;
         }
-        string original = BeginLoading(joinRoomButton, "Conectando...");
-        try
-        {
-            await SessionNetworkManager.Instance.JoinRoomAsync(code);
-        }
-        catch (Exception e)
-        {
-            Debug.LogError($"[LobbyUI] OnJoinRoomButton: {e}");
-            ShowError("Sala no encontrada o llena. Revisá el código.");
-        }
-        finally
-        {
-            EndLoading(joinRoomButton, original);
-        }
+        await RunOnlineAsync(joinRoomButton, "Entrando...", () => SessionNetworkManager.Instance.JoinRoomAsync(code));
     }
 
     // Disables the button (doubles as a double-click guard) and swaps its label to a
@@ -371,8 +433,24 @@ public class LobbyUIManager : MonoBehaviour
     public void UpdateWaitingRoom(int current, int max)
     {
         Debug.Log($"[LobbyUI] UpdateWaitingRoom {current}/{max} — waitStatusText={waitStatusText != null}");
+        bool full = current >= max;
         if (waitStatusText != null)
-            waitStatusText.text = $"Jugadores: {current}/{max}";
+            waitStatusText.text = full ? "¡Sala llena! Empezando..." : $"Jugadores: {current}/{max}";
+        if (waitSeats != null) waitSeats.Show(current, max);
+    }
+
+    // Null/empty hides the code row (guests and solo mode).
+    private void ShowRoomCode(string code)
+    {
+        _joinCode = code ?? string.Empty;
+        bool hasCode = _joinCode.Length > 0;
+        if (joinCodeDisplay != null) joinCodeDisplay.text = hasCode ? $"Código: {_joinCode}" : string.Empty;
+        if (copyCodeButton != null) copyCodeButton.gameObject.SetActive(hasCode);
+    }
+
+    private void SetWaitHint(string hint)
+    {
+        if (waitHintText != null) waitHintText.text = hint;
     }
 
     // ─── Called by GameManager via ClientRpc after scene loads ───────────────
@@ -380,6 +458,7 @@ public class LobbyUIManager : MonoBehaviour
     public void ShowGamePanel()
     {
         menuPanel.SetActive(false);
+        if (roomsPanel != null) roomsPanel.SetActive(false);
         createPanel.SetActive(false);
         waitPanel.SetActive(false);
         winPanel.SetActive(false);
@@ -451,10 +530,20 @@ public class LobbyUIManager : MonoBehaviour
         return index >= 0 && index < SalpiconTheme.GameColors.Length ? SalpiconTheme.GameColors[index] : null;
     }
 
-    private void OnHostLeft()
+    // SessionNetworkManager already closed the connection when this arrives.
+    private void OnSessionLost(string message)
     {
-        winnerText.text = "El host se desconectó.";
-        winPanel.SetActive(true);
+        // Still waiting for the match: back to the room list to pick another one.
+        if (waitPanel.activeSelf)
+        {
+            ReturnToLobby(roomsPanel != null ? roomsPanel : menuPanel);
+            ShowError(message);
+            return;
+        }
+        winnerText.text = message;
+        ShowPanel(winPanel);
+        if (playAgainButton != null) playAgainButton.gameObject.SetActive(false); // there is no host to restart
+        if (waitHostText != null) waitHostText.SetActive(false);
         if (winScreenFx != null) winScreenFx.Present("Fin de la partida", null);
     }
 
@@ -462,14 +551,21 @@ public class LobbyUIManager : MonoBehaviour
 
     private void OnBackToMenu()
     {
-        SessionNetworkManager.Instance.Disconnect();
-        localPlayer = null;
-        ShowPanel(menuPanel);
-        SceneManager.LoadScene("GameMenu");
+        ReturnToLobby(menuPanel);
 
-        // Safe point for an interstitial: Disconnect() above already closed the session.
+        // Safe point for an interstitial: the session was just closed.
         // AdsService applies the frequency cap and is a no-op off Android.
         AdsService.Instance?.TryShowInterstitial();
+    }
+
+    // Reloading GameMenu is needed even if we never left it: it brings back a fresh
+    // scene-placed LobbyNetwork, which NGO can't reuse after a session ends.
+    private void ReturnToLobby(GameObject panel)
+    {
+        SessionNetworkManager.Instance.Disconnect();
+        localPlayer = null;
+        ShowPanel(panel);
+        SceneManager.LoadScene("GameMenu");
     }
 
     // keepError: for switching panels right after a failure was reported, so the toast
@@ -477,6 +573,7 @@ public class LobbyUIManager : MonoBehaviour
     private void ShowPanel(GameObject target, bool keepError = false)
     {
         menuPanel.SetActive(target == menuPanel);
+        if (roomsPanel != null) roomsPanel.SetActive(target == roomsPanel);
         createPanel.SetActive(target == createPanel);
         waitPanel.SetActive(target == waitPanel);
         winPanel.SetActive(target == winPanel);

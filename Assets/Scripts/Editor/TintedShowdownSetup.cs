@@ -33,7 +33,7 @@ public static class TintedShowdownSetup
     // keep the plain off-white look.
     // Fully opaque (alpha 255) — a translucent overlay let the Arena scene/buttons bleed
     // through visibly behind WaitPanel during the solo-mode loading window.
-    private static readonly Color32 PanelBackgroundColor = new Color32(16, 20, 32, 255);
+    internal static readonly Color32 PanelBackgroundColor = new Color32(16, 20, 32, 255);
     private static readonly Color32 AccentPrimaryColor    = new Color32(66, 153, 255, 255);
     private static readonly Color32 AccentSoloColor       = new Color32(255, 140, 66, 255);
     private static readonly Color32 NeutralButtonColor    = new Color32(235, 238, 245, 235);
@@ -605,8 +605,14 @@ public static class TintedShowdownSetup
         // above, only adds it if missing.
         EnsureSoloButton(lobbyCanvasGO, lobbyCanvasGO.GetComponent<LobbyUIManager>());
 
-        // Last: restyles everything the Ensure* steps above created (Salpicón theme).
+        // Public room list + room options (public/private) — same "Ensure" pattern.
+        RoomsScreenSetup.EnsureCreated(lobbyCanvasGO, lobbyCanvasGO.GetComponent<LobbyUIManager>());
+
+        // Restyles everything the Ensure* steps above created (Salpicón theme).
         SalpiconThemeSetup.ApplyToLobbyCanvas(lobbyCanvasGO);
+
+        // Last: its layout overrides the theme's generic button/label sizes.
+        RoomsScreenSetup.ApplyLayout(lobbyCanvasGO, lobbyCanvasGO.GetComponent<LobbyUIManager>());
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -844,7 +850,8 @@ public static class TintedShowdownSetup
         // A background color swap is unambiguous regardless of scale.
 
         var createBtn = FindButtonDeep("BtnCreate");
-        var joinBtn   = menuPanelTf.GetComponentsInChildren<Button>(true)
+        // Whole canvas, not just MenuPanel: RoomsScreenSetup moves it to RoomsPanel.
+        var joinBtn   = canvasGO.GetComponentsInChildren<Button>(true)
             .FirstOrDefault(b => b.gameObject.name == "BtnJoinConfirm");
 
         var so = new SerializedObject(lobbyUI);
@@ -1390,7 +1397,7 @@ public static class TintedShowdownSetup
 
     // ─── Button wiring ────────────────────────────────────────────────────────
 
-    private static void WireVoidButton(Button btn, MonoBehaviour target, string method)
+    internal static void WireVoidButton(Button btn, MonoBehaviour target, string method)
     {
         if (btn == null || target == null) return;
         var so    = new SerializedObject(btn);
@@ -1405,7 +1412,7 @@ public static class TintedShowdownSetup
         so.ApplyModifiedProperties();
     }
 
-    private static void WireIntButton(Button btn, MonoBehaviour target, string method, int arg)
+    internal static void WireIntButton(Button btn, MonoBehaviour target, string method, int arg)
     {
         if (btn == null || target == null) return;
         var so    = new SerializedObject(btn);
@@ -1423,7 +1430,7 @@ public static class TintedShowdownSetup
 
     // ─── UI factory helpers ───────────────────────────────────────────────────
 
-    private static GameObject MakePanel(GameObject parent, string name, Color32 color)
+    internal static GameObject MakePanel(GameObject parent, string name, Color32 color)
     {
         var go  = new GameObject(name);
         go.transform.SetParent(parent.transform, false);
@@ -1439,7 +1446,7 @@ public static class TintedShowdownSetup
     // bgColor/textColor are optional so every existing call site keeps compiling and
     // gets the same neutral off-white look as before (just rounded now) — only the
     // buttons that need a specific accent (Crear Sala, Jugar Solo, etc.) pass them.
-    private static GameObject MakeButton(GameObject parent, string name, string label, Vector2 pos,
+    internal static GameObject MakeButton(GameObject parent, string name, string label, Vector2 pos,
         Color32? bgColor = null, Color? textColor = null)
     {
         var go  = new GameObject(name);
@@ -1503,7 +1510,7 @@ public static class TintedShowdownSetup
         return go;
     }
 
-    private static TextMeshProUGUI MakeText(GameObject parent, string name, string text,
+    internal static TextMeshProUGUI MakeText(GameObject parent, string name, string text,
         Vector2 pos, float size, Color color)
     {
         var go  = new GameObject(name);

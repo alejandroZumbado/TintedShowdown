@@ -72,6 +72,15 @@ public class GameManager : NetworkBehaviour
         // NGO's scene management alongside the real per-client players spawned below.
         DespawnStrayPlayers();
 
+        // Count who really made it here: a guest can drop while Arena loads, and waiting for
+        // the original room size left everyone else stuck on the loading screen forever.
+        MaxPlayersTarget = NetworkManager.ConnectedClientsList.Count + BotCountToSpawn;
+        if (MaxPlayersTarget < 2)
+        {
+            StartCoroutine(EndAbandonedMatch());
+            return;
+        }
+
         // Spawn one player object for every connected client
         int slot = 0;
         foreach (var client in NetworkManager.ConnectedClientsList)
@@ -106,6 +115,13 @@ public class GameManager : NetworkBehaviour
         if (bots.Count > 0)
             foreach (var bot in bots)
                 bot.Decide(players); // criteria-driven starting colors, not just random
+    }
+
+    // One frame later: this object is still being spawned while OnNetworkSpawn runs.
+    private IEnumerator EndAbandonedMatch()
+    {
+        yield return null;
+        ShowWinnersClientRpc("Los demás jugadores se desconectaron.");
     }
 
     public override void OnNetworkDespawn()
@@ -275,7 +291,8 @@ public class GameManager : NetworkBehaviour
 
             if (player.score.Value >= WinScore)
             {
-                string name = player.playerName.Value.ToString();
+                // Written by another client: clean it before everyone renders it.
+                string name = PlayerNameRules.Clean(player.playerName.Value.ToString());
                 winnerNames.Add(string.IsNullOrWhiteSpace(name) ? $"Jugador {player.playerSlot.Value}" : name);
             }
         }
