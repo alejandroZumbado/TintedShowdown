@@ -81,6 +81,10 @@ public static class CrazyPortal
             var invite = CrazySDK.Game.InviteParams;
             if (invite != null && invite.TryGetValue(RoomCodeParam, out string code) && !string.IsNullOrWhiteSpace(code))
                 return code;
+            // Fallback: the param straight from the page URL (?roomCode=...). InviteParams can be
+            // empty (seen in the SDK's localhost mode, 2026-12-23) while the link still carries it.
+            string fromUrl = CrazySDK.Game.GetInviteLinkParameter(RoomCodeParam);
+            if (!string.IsNullOrWhiteSpace(fromUrl)) return fromUrl;
 #endif
             return null;
         }
