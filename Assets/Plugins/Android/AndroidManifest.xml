@@ -18,6 +18,25 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Room invite links (InviteLink.cs). Keep host/path/scheme in sync with InviteLink
+                 constants: links already shared stop opening the app if these change.
+                 autoVerify = Android checks https://alejandrozumbado.github.io/.well-known/assetlinks.json
+                 (repo alejandrozumbado.github.io); until it's published with the Play signing
+                 key, the https link shows a "open with" chooser instead of opening the app directly. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="alejandrozumbado.github.io"
+                      android:pathPrefix="/tinted-showdown/sala" />
+            </intent-filter>
+            <!-- Backup scheme, used by the landing page's "Abrir en la app" button. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="drixwave-tintedshowdown" android:host="sala" />
+            </intent-filter>
             <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
         </activity>
     </application>

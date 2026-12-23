@@ -103,6 +103,20 @@ public static class CrazyPortal
         }
     }
 
+    /// <summary>
+    /// CrazyGames invite link to <paramref name="roomCode"/>'s room, or null outside the portal.
+    /// On the portal our own link must not be shown (it would take players off CrazyGames).
+    /// </summary>
+    public static string InviteLink(string roomCode)
+    {
+#if CRAZYGAMES_SDK && (UNITY_WEBGL || UNITY_EDITOR)
+        if (!Ready || string.IsNullOrEmpty(roomCode)) return null;
+        return CrazySDK.Game.InviteLink(new Dictionary<string, string> { { RoomCodeParam, roomCode } });
+#else
+        return null;
+#endif
+    }
+
     /// <summary>A friend's room was picked in the portal while the game is already running.</summary>
     public static void ListenForJoinRequests(Action<string> onRoomCode)
     {

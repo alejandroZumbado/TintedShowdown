@@ -18,6 +18,10 @@ public static class WebGLBuildScript
     private const string CrazyGamesOutputPath = @"E:\Users\Alejandro\Opal\Builds\Tinted Showdown CrazyGames";
     private const string CrazyGamesZip = @"E:\Users\Alejandro\Opal\Builds\TintedShowdown_CrazyGames.zip";
 
+    // Local test build (invite links, Playwright): own folder, never published.
+    private const string LocalTestOutputPath = @"E:\Users\Alejandro\Opal\Builds\Tinted Showdown WebGL test";
+    private const string CrazyGamesDefine = "CRAZYGAMES_SDK";
+
     [MenuItem("Tinted Showdown/Build WebGL")]
     public static void Build()
     {
@@ -42,6 +46,30 @@ public static class WebGLBuildScript
             Debug.LogError($"[WebGLBuild] Zip falló: {e.Message}");
             EditorApplication.Exit(1);
         }
+    }
+
+    /// <summary>
+    /// WebGL build WITHOUT the CrazyGames SDK, for local tests of the non-portal web flow
+    /// (e.g. ?sala= invite links). With the SDK, localhost counts as "on the portal" and any
+    /// other host is SiteLocked, so the Pages behavior can't be tested locally otherwise.
+    /// The define is removed only for this build and restored after.
+    /// </summary>
+    public static void BuildLocalTest()
+    {
+        var target = UnityEditor.Build.NamedBuildTarget.WebGL;
+        string defines = PlayerSettings.GetScriptingDefineSymbols(target);
+        bool ok;
+        try
+        {
+            PlayerSettings.SetScriptingDefineSymbols(target, string.Join(";",
+                System.Array.FindAll(defines.Split(';'), d => d.Trim() != CrazyGamesDefine)));
+            ok = BuildTo(LocalTestOutputPath);
+        }
+        finally
+        {
+            PlayerSettings.SetScriptingDefineSymbols(target, defines);
+        }
+        if (!ok) EditorApplication.Exit(1);
     }
 
     private static bool BuildTo(string outputPath)

@@ -87,6 +87,7 @@ public class LobbyUIManager : MonoBehaviour
     private Coroutine _errorHideCoroutine;
     private bool _lastMatchWasSolo;
     private const float ErrorToastSeconds = 3f;
+    private Button _inviteButton; // host only, next to "Copiar"; built by code (CreateInviteButtons)
 
     private void Awake()
     {
@@ -107,6 +108,7 @@ public class LobbyUIManager : MonoBehaviour
         if (AdsService.AdsApply && AdsTestMode.On) // ad test APK only, never in Play builds
             PrivacyConsentDialog.AddCornerButton(menuPanel.transform, "Test anuncios", rightCorner: false,
                 () => AdsService.Instance?.LaunchTestSuite());
+        CreateInviteButtons();
 
         if (SessionNetworkManager.Instance == null)
         {
@@ -154,6 +156,44 @@ public class LobbyUIManager : MonoBehaviour
         Debug.Log("[LobbyUI] Start: events subscribed");
 
         CrazyPortal.Init(OnPortalReady); // no-op outside CrazyGames
+
+        // Opened from an invite link (Android App Link / ?sala= on web). CrazyGames has its
+        // own invites (StartPortalEntry): ours would send players off the portal.
+        if (!CrazyPortal.IsPortal)
+        {
+            InviteLink.OnCodeReceived += JoinFromInvite;
+            string inviteCode = InviteLink.TakePendingCode();
+            if (inviteCode != null) JoinFromInvite(inviteCode);
+        }
+    }
+
+    private void OnDestroy() => InviteLink.OnCodeReceived -= JoinFromInvite;
+
+    // ─── Invite (link + QR + share) ────────────────────────────────────────────
+
+    // "Invitar" in the waiting room (shown by ShowRoomCode, host only) and "Compartir" next to
+    // "Historial" in the menu. By code so no scene/Setup All change is needed.
+    private void CreateInviteButtons()
+    {
+        if (waitPanel != null)
+        {
+            // Right of "Copiar" (RoomsScreenSetup.LayoutWait puts it at (300,-110), 300x124).
+            _inviteButton = RuntimeUi.MakeButton(waitPanel.transform, "Invitar", new Vector2(640, -110),
+                                                 new Vector2(300, 124), 42, SalpiconTheme.Yellow, OnInviteButton);
+            _inviteButton.gameObject.SetActive(false);
+        }
+
+        // The portal forbids links that lead players away from CrazyGames.
+        Transform rowJoin = menuPanel != null ? menuPanel.transform.Find("MenuContent/RowJoin") : null;
+        if (rowJoin != null && !CrazyPortal.IsPortal)
+            RuntimeUi.MakeButton(rowJoin, "Compartir", Vector2.zero, new Vector2(360, 110), 40,
+                                 SalpiconTheme.White, InvitePanel.ShowForGame);
+    }
+
+    private void OnInviteButton()
+    {
+        if (string.IsNullOrEmpty(_joinCode)) return;
+        InvitePanel.ShowForRoom(_joinCode);
     }
 
     // ─── CrazyGames portal (web) ───────────────────────────────────────────────
@@ -161,7 +201,7 @@ public class LobbyUIManager : MonoBehaviour
     // Runs once, only inside CrazyGames, after its SDK started.
     private void OnPortalReady()
     {
-        CrazyPortal.ListenForJoinRequests(OnPortalJoinRequest);
+        CrazyPortal.ListenForJoinRequests(JoinFromInvite);
         CrazyPortal.GetUsername(username =>
         {
             // CrazyGames requires showing its username: it replaces the typed name (cleaned
@@ -197,9 +237,9 @@ public class LobbyUIManager : MonoBehaviour
         }
     }
 
-    // Friend's room picked in the portal while the game runs. Only from the lobby menus:
-    // leaving a waiting room or a running match on our own would surprise the player.
-    private async void OnPortalJoinRequest(string roomCode)
+    // Friend's room from an invite (portal or link) while the game runs. Only from the lobby
+    // menus: leaving a waiting room or a running match on our own would surprise the player.
+    private async void JoinFromInvite(string roomCode)
     {
         bool inRoom = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
         if (inRoom || _busy)
@@ -207,6 +247,8 @@ public class LobbyUIManager : MonoBehaviour
             ShowError("Salí de la sala para unirte a tu amigo.");
             return;
         }
+        Debug.Log($"[LobbyUI] Joining from invite {roomCode}");
+        if (namePanel.activeSelf) ShowPanel(menuPanel); // friend first, the name can be set later
         await RunOnlineAsync(joinRoomButton, "Entrando...", () => SessionNetworkManager.Instance.JoinRoomAsync(roomCode));
     }
 
@@ -221,6 +263,7 @@ public class LobbyUIManager : MonoBehaviour
     private void HandleBack()
     {
         if (PrivacyConsentDialog.HandleBack()) return; // it covers the panels below
+        if (InvitePanel.HandleBack()) return;          // same
 
         if (_busy) return; // leaving mid-request would drop the player into a room from another screen
 
@@ -463,6 +506,7 @@ public class LobbyUIManager : MonoBehaviour
     public async void OnJoinRoomButton()
     {
         string code = joinCodeInput != null ? joinCodeInput.text.Trim() : string.Empty;
+        code = InviteLink.TryParse(code) ?? code; // a pasted invite link works like its code
         Debug.Log($"[LobbyUI] OnJoinRoomButton code='{code}'");
 
         if (string.IsNullOrWhiteSpace(code))
@@ -515,6 +559,8 @@ public class LobbyUIManager : MonoBehaviour
         bool hasCode = _joinCode.Length > 0;
         if (joinCodeDisplay != null) joinCodeDisplay.text = hasCode ? $"Código: {_joinCode}" : string.Empty;
         if (copyCodeButton != null) copyCodeButton.gameObject.SetActive(hasCode);
+        if (_inviteButton != null) _inviteButton.gameObject.SetActive(hasCode);
+        if (!hasCode) InvitePanel.Close();
     }
 
     private void ShowGuests(IReadOnlyList<RoomGuest> guests)
@@ -544,6 +590,7 @@ public class LobbyUIManager : MonoBehaviour
 
     public void ShowGamePanel()
     {
+        InvitePanel.Close(); // match started: nobody else can join
         menuPanel.SetActive(false);
         if (roomsPanel != null) roomsPanel.SetActive(false);
         createPanel.SetActive(false);
@@ -670,6 +717,7 @@ public class LobbyUIManager : MonoBehaviour
         winPanel.SetActive(target == winPanel);
         namePanel.SetActive(target == namePanel);
         if (historyPanel != null) historyPanel.SetActive(target == historyPanel);
+        if (target != waitPanel) InvitePanel.Close(); // left the room
         if (!keepError) HideError();
     }
 

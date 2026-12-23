@@ -40,17 +40,7 @@ public class PrivacyConsentDialog : MonoBehaviour
     {
         if (_open != null) return;
 
-        var go = new GameObject(nameof(PrivacyConsentDialog));
-        var canvas = go.AddComponent<Canvas>();
-        canvas.renderMode   = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = SortingOrder;
-
-        // Same scaling as LobbyCanvas (TintedShowdownSetup.ApplyLandscapeScaler).
-        var scaler = go.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode         = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
-        scaler.matchWidthOrHeight  = 1f;
-        go.AddComponent<GraphicRaycaster>();
+        GameObject go = RuntimeUi.CreateOverlayCanvas(nameof(PrivacyConsentDialog), SortingOrder);
 
         _open = go.AddComponent<PrivacyConsentDialog>();
         _open._onAnswered = onAnswered;
@@ -80,7 +70,7 @@ public class PrivacyConsentDialog : MonoBehaviour
     public static void AddCornerButton(Transform panel, string label, bool rightCorner, Action onClick)
     {
         // >= 76 px tall: the 9-slice sprite has 74 px of top+bottom border.
-        Button button = MakeButton(panel, label, Vector2.zero, new Vector2(230, 76), 26, onClick);
+        Button button = RuntimeUi.MakeButton(panel, label, Vector2.zero, new Vector2(230, 76), 26, ButtonColor, onClick);
         var rect = (RectTransform)button.transform;
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(rightCorner ? 1 : 0, 0);
         rect.anchoredPosition = new Vector2(rightCorner ? -36 : 36, 36);
@@ -90,19 +80,19 @@ public class PrivacyConsentDialog : MonoBehaviour
     {
         var backdrop = new GameObject("Backdrop").AddComponent<Image>(); // also blocks clicks on the menu
         backdrop.color = BackdropColor;
-        Stretch(backdrop.rectTransform, transform);
+        RuntimeUi.Stretch(backdrop.rectTransform, transform);
 
-        SalpiconTheme.StyleText(MakeText(transform, "Tu privacidad", new Vector2(0, 400), new Vector2(1200, 90), 56),
+        SalpiconTheme.StyleText(RuntimeUi.MakeText(transform, "Tu privacidad", new Vector2(0, 400), new Vector2(1200, 90), 56),
                                 SalpiconTheme.Ink, 56);
         // Body text keeps TMP's default font: long paragraphs read better than in the display font.
-        MakeText(transform, Message, new Vector2(0, 80), new Vector2(1200, 520), 30).fontStyle = FontStyles.Bold;
+        RuntimeUi.MakeText(transform, Message, new Vector2(0, 80), new Vector2(1200, 520), 30).fontStyle = FontStyles.Bold;
 
         // Same size and color on purpose: a highlighted "Aceptar" would not be a free choice.
-        MakeButton(transform, "No aceptar", new Vector2(-220, -270), new Vector2(380, 90), 30, () => Answer(false));
-        MakeButton(transform, "Aceptar",    new Vector2( 220, -270), new Vector2(380, 90), 30, () => Answer(true));
+        RuntimeUi.MakeButton(transform, "No aceptar", new Vector2(-220, -270), new Vector2(380, 90), 30, ButtonColor, () => Answer(false));
+        RuntimeUi.MakeButton(transform, "Aceptar",    new Vector2( 220, -270), new Vector2(380, 90), 30, ButtonColor, () => Answer(true));
 
         if (!string.IsNullOrEmpty(PrivacyPolicyUrl))
-            MakeButton(transform, "Política de privacidad", new Vector2(0, -400), new Vector2(420, 80), 26,
+            RuntimeUi.MakeButton(transform, "Política de privacidad", new Vector2(0, -400), new Vector2(420, 80), 26, ButtonColor,
                 () => Application.OpenURL(PrivacyPolicyUrl));
     }
 
@@ -110,42 +100,5 @@ public class PrivacyConsentDialog : MonoBehaviour
     {
         Destroy(gameObject);
         _onAnswered?.Invoke(granted);
-    }
-
-    private static Button MakeButton(Transform parent, string label, Vector2 position, Vector2 size, float fontSize, Action onClick)
-    {
-        var image = new GameObject(label).AddComponent<Image>();
-        image.transform.SetParent(parent, false);
-        image.rectTransform.sizeDelta        = size;
-        image.rectTransform.anchoredPosition = position;
-
-        TextMeshProUGUI text = MakeText(image.transform, label, Vector2.zero, size, fontSize);
-        SalpiconTheme.StyleButton(image, ButtonColor, text, fontSize);
-
-        var button = image.gameObject.AddComponent<Button>();
-        button.onClick.AddListener(() => onClick());
-        return button;
-    }
-
-    private static TextMeshProUGUI MakeText(Transform parent, string content, Vector2 position, Vector2 size, float fontSize)
-    {
-        var text = new GameObject("Text").AddComponent<TextMeshProUGUI>();
-        text.transform.SetParent(parent, false);
-        text.text          = content;
-        text.fontSize      = fontSize;
-        text.color         = SalpiconTheme.Ink;
-        text.alignment     = TextAlignmentOptions.Center;
-        text.raycastTarget = false;
-        text.rectTransform.sizeDelta        = size;
-        text.rectTransform.anchoredPosition = position;
-        return text;
-    }
-
-    private static void Stretch(RectTransform rect, Transform parent)
-    {
-        rect.SetParent(parent, false);
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 }
