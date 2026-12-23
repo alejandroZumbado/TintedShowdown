@@ -104,6 +104,9 @@ public class LobbyUIManager : MonoBehaviour
         if (errorToastRoot != null) errorToastRoot.SetActive(false);
         if (AdsService.AdsApply)
             PrivacyConsentDialog.AddMenuButton(menuPanel.transform, () => AdsService.Instance?.AskPrivacyConsent());
+        if (AdsService.AdsApply && AdsTestMode.On) // ad test APK only, never in Play builds
+            PrivacyConsentDialog.AddCornerButton(menuPanel.transform, "Test anuncios", rightCorner: false,
+                () => AdsService.Instance?.LaunchTestSuite());
 
         if (SessionNetworkManager.Instance == null)
         {

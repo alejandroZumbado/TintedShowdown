@@ -72,7 +72,8 @@ public class AdsService : MonoBehaviour
 
         // No ads in the first session (AdFrequencyPolicy), so don't greet a new player with
         // a privacy question nor start an SDK that won't be used.
-        if (!AdsApply || AdFrequencyPolicy.IsFirstSession) return;
+        // Ad test build: skip the first-session wait so one launch is enough to test.
+        if (!AdsApply || (AdFrequencyPolicy.IsFirstSession && !AdsTestMode.On)) return;
 
         if (PrivacyConsent.HasAnswered) ApplyConsentAndInit();
         else AskPrivacyConsent();
@@ -86,14 +87,27 @@ public class AdsService : MonoBehaviour
         if (_initStarted) return;
         _initStarted = true;
 
+        if (AdsTestMode.On)
+        {
+            // Both must be set BEFORE Init (LevelPlay docs): adapter logs in logcat, and
+            // permission to open the Test Suite later.
+            LevelPlay.SetAdaptersDebug(true);
+            LevelPlay.SetMetaData("is_test_suite", "enable");
+            Debug.Log("[Ads] TEST BUILD: frequency cap off, adapter debug on, Test Suite enabled");
+        }
+
         LevelPlay.OnInitSuccess += OnInitSuccess;
         LevelPlay.OnInitFailed  += OnInitFailed;
+        Debug.Log($"[Ads] LevelPlay init (consent granted={PrivacyConsent.IsGranted})");
         LevelPlay.Init(AndroidAppKey);
     }
 
     private void OnInitSuccess(LevelPlayConfiguration config)
     {
         Debug.Log("[Ads] LevelPlay SDK initialized successfully");
+        // Logs which adapters/networks are integrated and missing pieces (test build only:
+        // it's noisy and useless to players).
+        if (AdsTestMode.On) LevelPlay.ValidateIntegration();
         // Ad objects must be created only after init succeeded.
         _interstitial = new LevelPlayInterstitialAd(AndroidInterstitialUnitId);
         _interstitial.OnAdLoaded        += OnAdLoaded;
@@ -113,7 +127,8 @@ public class AdsService : MonoBehaviour
 
     private void LoadInterstitial() => _interstitial?.LoadAd();
 
-    private void OnAdLoaded(LevelPlayAdInfo info) => Debug.Log("[Ads] Interstitial loaded");
+    // Network name shows which source filled (expected: UnityAds; ironSource demand ended 2026-04-30).
+    private void OnAdLoaded(LevelPlayAdInfo info) => Debug.Log($"[Ads] Interstitial loaded from {info.AdNetwork}");
 
     private void OnAdLoadFailed(LevelPlayAdError error)
     {
@@ -122,7 +137,11 @@ public class AdsService : MonoBehaviour
     }
 
     // Count only real impressions, so a failed show doesn't consume the player's "quota".
-    private void OnAdDisplayed(LevelPlayAdInfo info) => AdFrequencyPolicy.RecordInterstitialShown();
+    private void OnAdDisplayed(LevelPlayAdInfo info)
+    {
+        Debug.Log($"[Ads] Interstitial displayed ({info.AdNetwork})");
+        AdFrequencyPolicy.RecordInterstitialShown();
+    }
 
     private void OnAdDisplayFailed(LevelPlayAdInfo info, LevelPlayAdError error)
     {
@@ -162,6 +181,23 @@ public class AdsService : MonoBehaviour
     }
 
     /// <summary>
+    /// Opens LevelPlay's Test Suite (ad test build only; no-op otherwise or before init,
+    /// since the SDK ignores it without the "is_test_suite" metadata set before Init).
+    /// </summary>
+    public void LaunchTestSuite()
+    {
+#if UNITY_ANDROID
+        if (!AdsTestMode.On) return;
+        if (!_initStarted)
+        {
+            Debug.LogWarning("[Ads] Test Suite: SDK not started (privacy answer pending or ads disabled)");
+            return;
+        }
+        LevelPlay.LaunchTestSuite();
+#endif
+    }
+
+    /// <summary>
     /// Shows an interstitial if the frequency rules allow it and one is loaded; otherwise
     /// does nothing (never blocks the game waiting for an ad). Only call when no network
     /// session is active — see class comment.
@@ -169,7 +205,14 @@ public class AdsService : MonoBehaviour
     public void TryShowInterstitial()
     {
 #if UNITY_ANDROID
-        if (!AdFrequencyPolicy.CanShowInterstitial(NoAdsEntitlement.IsOwned)) return;
+        bool allowed = AdsTestMode.On
+            ? !NoAdsEntitlement.IsOwned // test build: every return to menu, cap ignored
+            : AdFrequencyPolicy.CanShowInterstitial(NoAdsEntitlement.IsOwned);
+        if (!allowed)
+        {
+            Debug.Log("[Ads] Interstitial not allowed yet by frequency rules");
+            return;
+        }
         if (_interstitial == null || !_interstitial.IsAdReady())
         {
             Debug.Log("[Ads] Interstitial allowed but not ready — skipped");

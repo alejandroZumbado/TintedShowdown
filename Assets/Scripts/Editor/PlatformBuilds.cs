@@ -9,6 +9,7 @@ using UnityEngine;
 //   Unity.exe -batchmode -quit -projectPath <repo> -buildTarget Win64   -executeMethod PlatformBuilds.BuildWindows
 //   Unity.exe -batchmode -quit -projectPath <repo> -buildTarget Android -executeMethod PlatformBuilds.BuildAndroid
 //   Unity.exe -batchmode -quit -projectPath <repo> -buildTarget Android -executeMethod PlatformBuilds.BuildAndroidPlayStore
+//   Unity.exe -batchmode -quit -projectPath <repo> -buildTarget Android -executeMethod PlatformBuilds.BuildAndroidAdTest
 // En batchmode sale con código 1 si falla. Salida en E:\Users\Alejandro\Opal\Builds\
 // (misma convención que WebGLBuildScript y que Cannons).
 public static class PlatformBuilds
@@ -17,6 +18,11 @@ public static class PlatformBuilds
     private static string WindowsExe => Path.Combine(BuildsRoot, "Tinted Showdown Windows", "Tinted Showdown.exe");
     private static string AndroidApk => Path.Combine(BuildsRoot, "Tinted Showdown Android", "TintedShowdown.apk");
     private static string AndroidAab => Path.Combine(BuildsRoot, "Tinted Showdown Android", "TintedShowdown.aab");
+    private static string AndroidAdTestApk => Path.Combine(BuildsRoot, "Tinted Showdown Android", "TintedShowdown_adtest.apk");
+
+    // Scripting define of the ad test APK (see AdsTestMode). Passed per build, never saved
+    // in ProjectSettings, so it can't leak into a Play build.
+    private const string AdsTestDefine = "TS_ADS_TEST";
 
     // Upload key de Play Store. Vive FUERA del repo a propósito: si se filtra o se pierde
     // hay que pedirle a Google un reset de upload key. Hacer backup (USB/nube privada).
@@ -44,6 +50,19 @@ public static class PlatformBuilds
         EditorUserBuildSettings.buildAppBundle = false; // .apk, no .aab
         PlayerSettings.Android.useCustomKeystore = false;
         Finish(Build(BuildTarget.Android, AndroidApk));
+    }
+
+    /// <summary>
+    /// APK de PRUEBA DE ANUNCIOS (llave debug, Development Build): sin tope de frecuencia,
+    /// logs de adapters y botón "Test anuncios" (LevelPlay Test Suite). Archivo aparte para
+    /// no confundirlo con el APK normal. Nunca subir a Play.
+    /// </summary>
+    [MenuItem("Tinted Showdown/Build Android APK (prueba de anuncios)")]
+    public static void BuildAndroidAdTest()
+    {
+        EditorUserBuildSettings.buildAppBundle = false;
+        PlayerSettings.Android.useCustomKeystore = false;
+        Finish(Build(BuildTarget.Android, AndroidAdTestApk, BuildOptions.Development, AdsTestDefine));
     }
 
     /// <summary>
@@ -117,7 +136,8 @@ public static class PlatformBuilds
         return true;
     }
 
-    static bool Build(BuildTarget target, string outputPath)
+    static bool Build(BuildTarget target, string outputPath,
+                      BuildOptions options = BuildOptions.None, params string[] extraDefines)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
         string[] scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
@@ -127,7 +147,8 @@ public static class PlatformBuilds
             scenes = scenes,
             locationPathName = outputPath,
             target = target,
-            options = BuildOptions.None
+            options = options,
+            extraScriptingDefines = extraDefines
         });
 
         if (report.summary.result != BuildResult.Succeeded)

@@ -69,13 +69,21 @@ public class PrivacyConsentDialog : MonoBehaviour
     }
 
     /// <summary>Adds the small "Privacidad" button to the bottom-right corner of the main menu.</summary>
-    public static void AddMenuButton(Transform menuPanel, Action onClick)
+    public static void AddMenuButton(Transform menuPanel, Action onClick) =>
+        AddCornerButton(menuPanel, "Privacidad", rightCorner: true, onClick);
+
+    /// <summary>
+    /// Small themed button pinned to a bottom corner of <paramref name="panel"/>. Also used
+    /// for the ad test build's "Test anuncios" button (left corner, so it never covers
+    /// "Privacidad").
+    /// </summary>
+    public static void AddCornerButton(Transform panel, string label, bool rightCorner, Action onClick)
     {
         // >= 76 px tall: the 9-slice sprite has 74 px of top+bottom border.
-        Button button = MakeButton(menuPanel, "Privacidad", Vector2.zero, new Vector2(230, 76), 26, onClick);
+        Button button = MakeButton(panel, label, Vector2.zero, new Vector2(230, 76), 26, onClick);
         var rect = (RectTransform)button.transform;
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1, 0);
-        rect.anchoredPosition = new Vector2(-36, 36);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(rightCorner ? 1 : 0, 0);
+        rect.anchoredPosition = new Vector2(rightCorner ? -36 : 36, 36);
     }
 
     private void BuildContent()
