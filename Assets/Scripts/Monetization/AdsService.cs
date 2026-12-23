@@ -198,7 +198,8 @@ public class AdsService : MonoBehaviour
     }
 
     /// <summary>
-    /// Shows an interstitial if the frequency rules allow it and one is loaded; otherwise
+    /// Shows an interstitial (Android: LevelPlay; WebGL: CrazyGames midgame, portal only)
+    /// if the frequency rules allow it and one is loaded; otherwise
     /// does nothing (never blocks the game waiting for an ad). Only call when no network
     /// session is active — see class comment.
     /// </summary>
@@ -219,6 +220,10 @@ public class AdsService : MonoBehaviour
             return;
         }
         _interstitial.ShowAd();
+#elif UNITY_WEBGL
+        // Web: CrazyGames midgame ad (no-op on GitHub Pages / outside the portal).
+        if (CrazyPortal.IsPortal && AdFrequencyPolicy.CanShowInterstitial(false, skipFirstSessionRule: true))
+            CrazyPortal.ShowMidgame(null);
 #endif
     }
 }

@@ -21,6 +21,10 @@ public class SessionNetworkManager : MonoBehaviour
 {
     public static SessionNetworkManager Instance { get; private set; }
 
+    /// <summary>Relay join code of the room this player is in (host or guest), or null.
+    /// Reported to the CrazyGames portal so friends can join (CrazyPortal.RoomOpened).</summary>
+    public string CurrentRoomCode { get; private set; }
+
     /// <summary>(join code, is public)</summary>
     public event Action<string, bool> OnRoomCreated;
     public event Action OnJoinedRoom;
@@ -199,6 +203,7 @@ public class SessionNetworkManager : MonoBehaviour
             FindLobbyNetwork()?.Initialize(1, maxPlayers);
             if (isPublic)
                 _listing = new RoomListing(LocalPlayerName(), joinCode, 1, maxPlayers, OnListingFailed);
+            CurrentRoomCode = joinCode;
             OnRoomCreated?.Invoke(joinCode, isPublic);
         }
         catch (Exception e)
@@ -313,6 +318,7 @@ public class SessionNetworkManager : MonoBehaviour
 
             JoinOutcome outcome = started ? await WaitForConnectionAsync() : JoinOutcome.ConnectionFailed;
             if (outcome != JoinOutcome.Joined) Disconnect();
+            else CurrentRoomCode = joinCode;
             return outcome;
         }
         catch (RelayServiceException e)
@@ -504,6 +510,7 @@ public class SessionNetworkManager : MonoBehaviour
 
     public void Disconnect()
     {
+        CurrentRoomCode = null;
         CloseListing();
         if (NetworkManager.Singleton == null) return;
         UnsubscribeNetworkEvents();

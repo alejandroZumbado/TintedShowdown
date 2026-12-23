@@ -49,6 +49,12 @@ No test framework is set up in `Assets/` (no `asmdef`, no `Tests/` folder).
   Outputs to `E:\Users\Alejandro\Opal\Builds\Tinten Showdown` (separate git repo, deploys to
   GitHub Pages — not part of this repo). Full deploy flow in `docs/PROJECT_OVERVIEW.md`.
 
+- **Build WebGL for CrazyGames** (own folder + zip, never the Pages repo):
+  `-executeMethod WebGLBuildScript.BuildCrazyGames` → `Builds/TintedShowdown_CrazyGames.zip` (Alejandro uploads).
+  Same build works on Pages: CrazyGames SDK (`Assets/CrazySDK`, define `CRAZYGAMES_SDK` WebGL only) is
+  detected at runtime by `Portal/CrazyPortal.cs`; github.io is whitelisted so it's a no-op there.
+- **Ad test APK** (no frequency cap, LevelPlay Test Suite button): `PlatformBuilds.BuildAndroidAdTest`. Never upload.
+
 - **Build Android for Play Store** (.aab, upload key, target SDK 36, auto versionCode++):
   `-buildTarget Android -executeMethod PlatformBuilds.BuildAndroidPlayStore` — needs env
   `TS_KEYSTORE_PASS`; full flow in `docs/PLAY_STORE.md`. Debug APK: `PlatformBuilds.BuildAndroid`.

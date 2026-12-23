@@ -57,10 +57,12 @@ public static class AdFrequencyPolicy
 
     /// <summary>True when all frequency rules allow an interstitial right now.</summary>
     /// <param name="hasNoAds">Player bought "Quitar anuncios" — always wins over every rule.</param>
-    public static bool CanShowInterstitial(bool hasNoAds)
+    /// <param name="skipFirstSessionRule">Web portal: most web players visit once, so waiting
+    /// for a 2nd session there would mean almost no ads at all. Match/time caps still apply.</param>
+    public static bool CanShowInterstitial(bool hasNoAds, bool skipFirstSessionRule = false)
     {
         if (hasNoAds) return false;
-        if (IsFirstSession) return false;
+        if (IsFirstSession && !skipFirstSessionRule) return false;
         if (PlayerPrefs.GetInt(MatchesSinceLastAdKey, 0) < MatchesBetweenAds) return false;
         return MinutesSinceLastAd() >= MinMinutesBetweenAds;
     }

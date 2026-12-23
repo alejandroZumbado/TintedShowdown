@@ -120,6 +120,7 @@ public class LobbyUIManager : MonoBehaviour
             ShowRoomCode(code);
             ShowGuests(Array.Empty<RoomGuest>());
             SetWaitHint(isPublic ? "Tu sala ya está abierta para todos" : "Sala privada: pasales el código a tus amigos");
+            CrazyPortal.RoomOpened(code);
             Debug.Log($"[LobbyUI] Room created, public={isPublic}");
         };
 
@@ -129,6 +130,7 @@ public class LobbyUIManager : MonoBehaviour
             ShowRoomCode(null); // only the host shares the code
             ShowGuests(Array.Empty<RoomGuest>()); // ...and takes people out
             SetWaitHint("La partida empieza cuando se llene la sala");
+            CrazyPortal.RoomOpened(SessionNetworkManager.Instance.CurrentRoomCode);
             Debug.Log("[LobbyUI] Joined room, showing waitPanel");
         };
 
@@ -150,6 +152,62 @@ public class LobbyUIManager : MonoBehaviour
         };
 
         Debug.Log("[LobbyUI] Start: events subscribed");
+
+        CrazyPortal.Init(OnPortalReady); // no-op outside CrazyGames
+    }
+
+    // ─── CrazyGames portal (web) ───────────────────────────────────────────────
+
+    // Runs once, only inside CrazyGames, after its SDK started.
+    private void OnPortalReady()
+    {
+        CrazyPortal.ListenForJoinRequests(OnPortalJoinRequest);
+        CrazyPortal.GetUsername(username =>
+        {
+            // CrazyGames requires showing its username: it replaces the typed name (cleaned
+            // with the same rules as any name, so a bad one can't slip in through here).
+            string name = PlayerNameRules.Clean(username ?? string.Empty);
+            if (name.Length > 0)
+            {
+                PlayerPrefs.SetString(PlayerNameKey, name);
+                PlayerPrefs.Save();
+                if (namePanel.activeSelf) ShowPanel(menuPanel);
+            }
+            StartPortalEntry();
+        });
+    }
+
+    // Invite link → that room; "instant multiplayer" → new private room with defaults.
+    // Both skip the name panel when the player has none yet: friends must be joinable
+    // right after launch (CrazyGames rule), the name can be set later from the menu.
+    private async void StartPortalEntry()
+    {
+        string inviteCode = CrazyPortal.InviteRoomCode;
+        if (inviteCode != null)
+        {
+            Debug.Log("[LobbyUI] Opened from a CrazyGames invite");
+            await RunOnlineAsync(joinRoomButton, "Entrando...", () => SessionNetworkManager.Instance.JoinRoomAsync(inviteCode));
+        }
+        else if (CrazyPortal.IsInstantMultiplayer)
+        {
+            Debug.Log("[LobbyUI] CrazyGames instant multiplayer: private room");
+            _createPublic = false;
+            await RunOnlineAsync(createRoomButton, "Creando...",
+                                 () => SessionNetworkManager.Instance.CreateRoomAsync(selectedMaxPlayers, false));
+        }
+    }
+
+    // Friend's room picked in the portal while the game runs. Only from the lobby menus:
+    // leaving a waiting room or a running match on our own would surprise the player.
+    private async void OnPortalJoinRequest(string roomCode)
+    {
+        bool inRoom = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+        if (inRoom || _busy)
+        {
+            ShowError("Salí de la sala para unirte a tu amigo.");
+            return;
+        }
+        await RunOnlineAsync(joinRoomButton, "Entrando...", () => SessionNetworkManager.Instance.JoinRoomAsync(roomCode));
     }
 
     // Android back button arrives as KeyCode.Escape (old Input Manager is active —
@@ -500,6 +558,7 @@ public class LobbyUIManager : MonoBehaviour
         // countdown. This is the moment the round actually begins, so it comes back now.
         // FindObjectsInactive.Include since it's inactive right up until this call.
         UnityEngine.Object.FindFirstObjectByType<ColorButtonProxy>(FindObjectsInactive.Include)?.gameObject.SetActive(true);
+        CrazyPortal.MatchStarted();
     }
 
     // message comes fully formatted from GameManager (e.g. "¡Ana y Luis ganaron!") —
@@ -521,6 +580,7 @@ public class LobbyUIManager : MonoBehaviour
                         && localPlayer.score.Value >= top.score.Value;
         if (localWon)
             MatchStats.RecordWin(_lastMatchWasSolo);
+        CrazyPortal.MatchEnded(localWon);
 
         Color32? winnerColor = top != null ? BodyColorOf(top) : null;
         string title = localWon ? "¡Ganaste!" : hasWinner ? "¡Casi!" : "Fin de la partida";
@@ -562,6 +622,7 @@ public class LobbyUIManager : MonoBehaviour
     // SessionNetworkManager already closed the connection when this arrives.
     private void OnSessionLost(string message)
     {
+        CrazyPortal.LeftRoom();
         // Still waiting for the match: back to the room list to pick another one.
         if (waitPanel.activeSelf)
         {
@@ -583,7 +644,7 @@ public class LobbyUIManager : MonoBehaviour
         ReturnToLobby(menuPanel);
 
         // Safe point for an interstitial: the session was just closed.
-        // AdsService applies the frequency cap and is a no-op off Android.
+        // AdsService applies the frequency cap (Android: LevelPlay; web: CrazyGames midgame).
         AdsService.Instance?.TryShowInterstitial();
     }
 
@@ -592,6 +653,7 @@ public class LobbyUIManager : MonoBehaviour
     private void ReturnToLobby(GameObject panel)
     {
         SessionNetworkManager.Instance.Disconnect();
+        CrazyPortal.LeftRoom();
         localPlayer = null;
         ShowPanel(panel);
         SceneManager.LoadScene("GameMenu");

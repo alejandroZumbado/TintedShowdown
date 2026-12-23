@@ -20,7 +20,7 @@ Detalle de build y firma: `docs/PLAY_STORE.md`. Respuestas Data safety: `docs/DA
 - ❌ Upload keystore + backup — `E:\Users\Alejandro\Opal\Keys` no existe; comando keytool en `docs/PLAY_STORE.md`.
 - ❌ AAB firmado — nunca generado (solo `TintedShowdown.apk` debug en `Builds/Tinted Showdown Android`). Script listo: `PlatformBuilds.BuildAndroidPlayStore`.
 - ✅ Target SDK 36 — `AndroidTargetSdkVersion: 36`, min 25, ARM64.
-- ✅ versionCode — `AndroidBundleVersionCode: 1`, sube solo en cada AAB. ❓ `bundleVersion` es `0.1` (¿1.0.0 para lanzar?).
+- ✅ versionCode — `AndroidBundleVersionCode: 1`, sube solo en cada AAB. ✅ `bundleVersion` 1.0.0 (decidido 2026-12-22).
 
 ## Monetización y cuenta
 - ❓ Anuncios — LevelPlay + Unity Ads integrados y conectados (Game ID 800525277); anuncio en teléfono SIN probar. Al publicar: app LevelPlay "Temp" → live.

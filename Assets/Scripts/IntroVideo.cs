@@ -34,6 +34,9 @@ public class IntroVideo : MonoBehaviour
     static void PlayOnStartup()
     {
         if (SceneManager.GetActiveScene().name != MenuScene) return;
+        // CrazyGames measures load time up to the first playable screen and asks for a quick
+        // start; the brand intro stays for GitHub Pages / PC / Android.
+        if (CrazyPortal.IsPortal) return;
         new GameObject("IntroVideo").AddComponent<IntroVideo>();
     }
 
