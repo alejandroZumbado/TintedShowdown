@@ -65,15 +65,16 @@ public class PrivacyConsentDialog : MonoBehaviour
     /// <summary>
     /// Small themed button pinned to a bottom corner of <paramref name="panel"/>. Also used
     /// for the ad test build's "Test anuncios" button (left corner, so it never covers
-    /// "Privacidad").
+    /// "Privacidad"). <paramref name="row"/> stacks buttons upward from the corner (0 = bottom).
     /// </summary>
-    public static void AddCornerButton(Transform panel, string label, bool rightCorner, Action onClick)
+    public static Button AddCornerButton(Transform panel, string label, bool rightCorner, Action onClick, int row = 0)
     {
         // >= 76 px tall: the 9-slice sprite has 74 px of top+bottom border.
         Button button = RuntimeUi.MakeButton(panel, label, Vector2.zero, new Vector2(230, 76), 26, ButtonColor, onClick);
         var rect = (RectTransform)button.transform;
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(rightCorner ? 1 : 0, 0);
-        rect.anchoredPosition = new Vector2(rightCorner ? -36 : 36, 36);
+        rect.anchoredPosition = new Vector2(rightCorner ? -36 : 36, 36 + row * (76 + 16));
+        return button;
     }
 
     private void BuildContent()

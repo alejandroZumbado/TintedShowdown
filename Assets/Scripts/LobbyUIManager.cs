@@ -87,6 +87,7 @@ public class LobbyUIManager : MonoBehaviour
     private Coroutine _errorHideCoroutine;
     private bool _lastMatchWasSolo;
     private const float ErrorToastSeconds = 3f;
+    private Button _noAdsButton; // menu corner, built by code (CreateNoAdsButton)
     private Button _inviteButton; // host only, next to "Copiar"; built by code (CreateInviteButtons)
 
     private void Awake()
@@ -108,6 +109,7 @@ public class LobbyUIManager : MonoBehaviour
         if (AdsService.AdsApply && AdsTestMode.On) // ad test APK only, never in Play builds
             PrivacyConsentDialog.AddCornerButton(menuPanel.transform, "Test anuncios", rightCorner: false,
                 () => AdsService.Instance?.LaunchTestSuite());
+        CreateNoAdsButton();
         CreateInviteButtons();
 
         if (SessionNetworkManager.Instance == null)
@@ -167,7 +169,30 @@ public class LobbyUIManager : MonoBehaviour
         }
     }
 
-    private void OnDestroy() => InviteLink.OnCodeReceived -= JoinFromInvite;
+    private void OnDestroy()
+    {
+        InviteLink.OnCodeReceived -= JoinFromInvite;
+        if (PurchaseService.Instance != null) PurchaseService.Instance.OnStateChanged -= RefreshNoAdsButton;
+    }
+
+    // ─── Quitar anuncios (IAP) ─────────────────────────────────────────────────
+
+    /// <summary>
+    /// "Quitar anuncios" corner button above "Privacidad" (Android builds with ads only).
+    /// Hidden once bought, also when a reinstall re-grants it from the store at launch.
+    /// </summary>
+    private void CreateNoAdsButton()
+    {
+        if (!PurchaseService.PurchasesApply || !AdsService.AdsApply || menuPanel == null) return;
+        _noAdsButton = PrivacyConsentDialog.AddCornerButton(menuPanel.transform, "Quitar anuncios",
+                                                            rightCorner: true, NoAdsPanel.Show, row: 1);
+        if (PurchaseService.Instance != null) PurchaseService.Instance.OnStateChanged += RefreshNoAdsButton;
+    }
+
+    private void RefreshNoAdsButton()
+    {
+        if (_noAdsButton != null) _noAdsButton.gameObject.SetActive(!NoAdsEntitlement.IsOwned);
+    }
 
     // ─── Invite (link + QR + share) ────────────────────────────────────────────
 
@@ -264,6 +289,7 @@ public class LobbyUIManager : MonoBehaviour
     {
         if (PrivacyConsentDialog.HandleBack()) return; // it covers the panels below
         if (InvitePanel.HandleBack()) return;          // same
+        if (NoAdsPanel.HandleBack()) return;           // same
 
         if (_busy) return; // leaving mid-request would drop the player into a room from another screen
 
@@ -718,6 +744,7 @@ public class LobbyUIManager : MonoBehaviour
         namePanel.SetActive(target == namePanel);
         if (historyPanel != null) historyPanel.SetActive(target == historyPanel);
         if (target != waitPanel) InvitePanel.Close(); // left the room
+        if (target != menuPanel) NoAdsPanel.Close();  // opened from the menu only
         if (!keepError) HideError();
     }
 
